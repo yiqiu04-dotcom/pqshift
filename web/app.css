@@ -104,6 +104,7 @@ dialog::backdrop { background:rgba(0,0,0,.75) }
 .spec tr:last-child td { border:0 } .spec td:first-child { color:var(--acc); width:130px }
 .warn-card { border-color:#f0b90b55 !important } .warn-card::before, .warn-card::after { border-color:var(--mid) } .warn-card h3 { color:var(--mid) !important }
 .warn-card ul { margin:0; padding-left:18px; font-size:13px } .warn-card li { margin:4px 0 }
+.app-foot { text-align:center; padding:20px 16px 40px; font-size:12px; color:var(--dim) } .app-foot a { color:var(--acc) }
 /* 仪表盘：阶段 / 退出 / 签名弹窗 */
 .steps li b { display:block } .steps li small { display:block; font:11px var(--mono); opacity:.75 }
 .steps li.arr { flex:0 0 auto; align-self:center; background:none; border:0; padding:0 2px; font:11px var(--mono); color:var(--ok) }

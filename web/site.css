@@ -140,6 +140,7 @@ select { width:auto; min-width:170px; cursor:pointer }
 
 footer { border-top:1px solid var(--line); padding:36px 0 56px; font:12px var(--mono); color:var(--dim) }
 footer .wrap { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap }
+footer a { color:var(--acc) }
 
 @media (max-width:900px) {
   .hero { grid-template-columns:1fr; padding-top:56px } .hero h1 { font-size:38px }
