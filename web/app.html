@@ -24,6 +24,21 @@
 <main>
   <div id="notice" class="card warn hidden"></div>
 
+  <section id="wallet" class="card hidden">
+    <div class="w-head">
+      <h3 data-en="My wallet">我的钱包</h3>
+      <button id="wRefresh" class="btn ghost sm" type="button" data-en="Refresh">刷新</button>
+    </div>
+    <p class="w-addr mono"><span id="wAddr"></span>
+      <button id="wCopy" class="btn ghost sm" type="button" data-en="Copy">复制</button><span id="wLink"></span></p>
+    <table class="assets mono">
+      <thead><tr><th data-en="Asset">资产</th><th data-en="Contract">合约</th><th data-en="Balance">余额</th><th></th></tr></thead>
+      <tbody id="wAssets"></tbody>
+    </table>
+    <div class="row"><input id="wToken" class="mono" placeholder="添加代币合约地址 0x…" data-en-placeholder="Add token contract 0x…" autocomplete="off">
+      <button id="wAdd" class="btn ghost" type="button" data-en="Add token">添加代币</button></div>
+  </section>
+
   <section id="welcome">
     <div class="w-hero">
       <div>

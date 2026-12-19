@@ -12,7 +12,7 @@
 <body>
 <header class="nav"><div class="wrap">
   <a class="logo" href="#top"><i></i>PQ<b>Shift</b></a>
-  <nav><a href="#why">threat</a><a href="#how">protocol</a><a href="#hooke">hooke</a><a href="#scan">scanner</a><a href="#keys">keygen</a><a href="#vault">vault</a></nav>
+  <nav><a href="#why">threat</a><a href="#how">protocol</a><a href="#hooke">hooke</a><a href="#gap">why_us</a><a href="#scan">scanner</a><a href="#keys">keygen</a><a href="#vault">vault</a></nav>
   <button class="btn ghost sm lang-toggle" type="button">EN / 中</button>
   <a class="btn ghost sm" href="app.html">launch_app →</a>
 </div></header>
@@ -80,6 +80,25 @@
     <div class="k" data-en="replay binding">防重放</div><div class="v w2" data-en="digest binds domain tag, chainid, vault address, call, gas and nonce">摘要绑定域标签、chainid、金库地址、调用内容、gas 和 nonce</div>
     <div class="k" data-en="activation probe">激活探测</div><div class="v w2" data-en="pqcAvailable() sends empty input: 32-byte zero = live, empty = not yet, so the vault cannot switch to a scheme the chain lacks">pqcAvailable() 发空输入：返回 32 字节 0 表示已激活，空返回表示未激活，金库不会切换到链上没有的算法</div>
     <div class="k" data-en="ECDSA shut-off">关闭 ECDSA</div><div class="v w2" data-en="PQ_ONLY disables the ECDSA path, so a quantum-cracked key cannot replace the owner (the gap BNB's docs warn about)">PQ_ONLY 阶段关闭 ECDSA 路径，被量子破解的私钥也无法替换所有者（BNB 文档特别提醒的风险点）</div>
+  </div>
+</div></section>
+
+<section class="block" id="gap"><div class="wrap">
+  <div class="eyebrow">after hooke</div>
+  <h2 data-en="Hooke is live. Why can't users just upgrade?">Hooke 上线后，用户为什么不能直接升级？</h2>
+  <p class="sub" data-en="Hooke installs a post-quantum card reader on the chain, but your wallet still has the old lock. There is no upgrade button: someone has to build a lock that uses the reader, and move the assets behind it.">Hooke 相当于给链装了能识别新式门禁卡的读卡器，但你家门锁还是旧的。钱包里没有「一键升级」按钮：得有人造一把接这个读卡器的新锁，再把资产搬进去。</p>
+  <div class="cards">
+    <div class="card"><span class="idx">01</span><h3><span class="ic">EOA = ECDSA</span></h3><p data-en="A normal address only accepts its ECDSA key. That rule is part of the protocol; users cannot change it, and Hooke does not change it either.">普通地址只认 ECDSA 私钥，这是协议写死的规则。用户改不了，Hooke 也没有改。</p></div>
+    <div class="card"><span class="idx">02</span><h3><span class="ic">EIP-7702 ≠ safe</span></h3><p data-en="7702 can attach contract code to an EOA, but the ECDSA key can always sign a new authorization and swap the code. Once that key is cracked, the account is gone.">7702 能给普通地址挂上合约代码，但 ECDSA 私钥随时能签新授权把代码换掉。私钥被量子破解，账户照样被接管。</p></div>
+    <div class="card"><span class="idx">03</span><h3><span class="ic">wallets can't sign</span></h3><p data-en="An ML-DSA public key is 1,952 bytes and a signature 3,309 bytes. Today's browser wallets cannot generate, store or sign with them.">ML-DSA 公钥 1,952 字节、签名 3,309 字节。现在的浏览器钱包不能生成、保存，也签不了。</p></div>
+  </div>
+  <div class="kv" style="margin-top:20px">
+    <div class="h" data-en="What users still need after Hooke, and what PQShift provides">Hooke 之后用户还缺什么，PQShift 提供什么</div>
+    <div class="k" data-en="know the risk">知道自己有没有风险</div><div class="v w2" data-en="exposure scanner: is the public key already on-chain, and how much is at stake">风险扫描：公钥是否已在链上暴露、涉及多少资产</div>
+    <div class="k" data-en="a PQ account">后量子账户</div><div class="v w2" data-en="HybridVault: fixed address, verifies 0x71 / 0x72, and can shut ECDSA off for good">HybridVault：地址固定，调用 0x71 / 0x72 验签，并能彻底关闭 ECDSA</div>
+    <div class="k" data-en="PQ keys">后量子密钥</div><div class="v w2" data-en="generated in the browser, encrypted locally (PBKDF2-600k + AES-GCM), never uploaded">浏览器内生成，本地加密保存（PBKDF2-600k + AES-GCM），不上传</div>
+    <div class="k" data-en="safe migration">安全迁移</div><div class="v w2" data-en="ECDSA_ONLY → HYBRID → PQ_ONLY with seed-backup checks and rollback before the final step">ECDSA_ONLY → HYBRID → PQ_ONLY，先校验种子备份，最后一步之前都能回退</div>
+    <div class="k" data-en="other EVM chains">其他 EVM 链</div><div class="v w2" data-en="same vault falls back to Lamport OTS where BEP-736 does not exist">没有 BEP-736 的链上，同一个金库回退到 Lamport 一次性签名</div>
   </div>
 </div></section>
 

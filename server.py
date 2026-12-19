@@ -115,5 +115,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print("PQShift demo: http://127.0.0.1:8787")
-    ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()
+    import os
+    host = os.environ.get("PQSHIFT_HOST", "127.0.0.1")
+    port = int(os.environ.get("PQSHIFT_PORT", "8787"))
+    print(f"PQShift demo: http://{host}:{port}")
+    ThreadingHTTPServer((host, port), Handler).serve_forever()

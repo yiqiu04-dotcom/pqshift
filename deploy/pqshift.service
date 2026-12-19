@@ -1,0 +1,17 @@
+[Unit]
+Description=PQShift web app
+After=network-online.target
+
+[Service]
+User=pqshift
+WorkingDirectory=/opt/pqshift
+Environment=PQSHIFT_HOST=127.0.0.1 PQSHIFT_PORT=8787 HOME=/opt/pqshift PYTHONUNBUFFERED=1
+ExecStart=/opt/pqshift/.venv/bin/python server.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

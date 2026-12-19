@@ -62,6 +62,15 @@ a { color:var(--acc) }
 .steps li.done { color:var(--ok); border-color:var(--line2) }
 .steps li.on { background:var(--acc); color:#011a07; font-weight:700; box-shadow:0 0 22px -4px #00ff41 }
 #log div { padding:4px 0; border-bottom:1px solid var(--line); color:var(--mute) } #log div::before { content:"> "; color:var(--acc) }
+.w-head { display:flex; justify-content:space-between; align-items:center } .w-head h3 { margin:0 }
+.w-addr { display:flex; align-items:center; gap:10px; flex-wrap:wrap; color:var(--acc); font-size:13px; margin:10px 0 }
+.btn.sm { padding:4px 10px; font-size:12px }
+.assets { width:100%; border-collapse:collapse; margin-top:6px }
+.assets th { text-align:left; color:var(--mute); font-weight:500; font-size:11px; text-transform:uppercase; letter-spacing:1px;
+  padding:6px 8px; border-bottom:1px solid var(--line2) }
+.assets td { padding:8px; border-bottom:1px solid var(--line) } .assets td:nth-child(3) { color:var(--acc); text-align:right }
+.assets th:nth-child(3) { text-align:right } .assets td:last-child { width:1%; text-align:right }
+#wallet .row input { flex:1; min-width:220px; margin:0 }
 .vault-item { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line) }
 dialog { background:#020a05; color:var(--fg); border:1px solid var(--acc); border-radius:4px; max-width:520px; box-shadow:0 0 40px -8px #00ff4188 }
 dialog::backdrop { background:rgba(0,0,0,.75) }

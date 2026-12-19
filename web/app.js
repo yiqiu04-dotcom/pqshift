@@ -143,8 +143,10 @@
     S.artifact = S.artifact || (await (await fetch("vault-artifact.json")).json());
     S.client = await new PQVault.VaultClient({ provider, signer, artifact: S.artifact }).init();
     S.net = net;
+    S.provider = provider;
     renderConn();
     renderPick();
+    loadWallet().catch((e) => toast(L("读取钱包资产失败：", "Failed to load wallet assets: ") + errMsg(e), true));
   }
   function renderConn() {
     const net = S.net;
@@ -154,6 +156,62 @@
     $("netBanner").textContent = net.mainnet ? L("⚠ 主网 · 真实资金 · 合约未审计", "⚠ MAINNET · real funds · unaudited contract")
       : net === LOCAL ? L("本地开发链", "Local devnet") : L("测试网 · 测试币无价值", "TESTNET · test coins have no value");
     $("netBanner").className = "netbanner " + (net.mainnet ? "main" : "test");
+  }
+
+  // ---------- 钱包面板：地址 + 原生币 + 常用/自定义代币余额 ----------
+  const ERC20_RO = ["function balanceOf(address) view returns (uint256)", "function decimals() view returns (uint8)",
+                    "function symbol() view returns (string)"];
+  // 主网常用代币（BSC 官方 Peg 合约）。测试网只显示用户自己添加的代币
+  const DEFAULT_TOKENS = {
+    56: ["0x55d398326f99059fF775485246999027B3197955", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+         "0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56", "0x2170Ed0880ac9A755fd29B2688956BD959F933F8",
+         "0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c"],
+  };
+  const tokKey = () => `pqshift:tokens:${S.client.chainId}`;
+  const customTokens = () => { try { return JSON.parse(localStorage.getItem(tokKey())) || []; } catch (_) { return []; } };
+  const fmtAmt = (v, d) => {
+    const n = Number(E.formatUnits(v, d));
+    return n === 0 ? "0" : n < 0.0001 ? "<0.0001" : n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  };
+  async function readToken(addr) {
+    const c = new E.Contract(addr, ERC20_RO, S.provider);
+    const [bal, dec, sym] = await Promise.all([c.balanceOf(S.client.account), c.decimals(), c.symbol().catch(() => "?")]);
+    return { addr, bal, dec: Number(dec), sym: String(sym).slice(0, 16) };
+  }
+  function assetRow(sym, addr, amount, removable) {
+    const tr = document.createElement("tr");
+    for (const v of [sym, null, amount]) { const td = document.createElement("td"); if (v !== null) td.textContent = v; tr.append(td); }
+    tr.children[1].append(addr ? (explorerLink("token", addr) || short(addr)) : L("原生币", "native"));
+    const td = document.createElement("td");
+    if (removable) {
+      const b = document.createElement("button");
+      b.className = "btn ghost sm"; b.type = "button"; b.textContent = "×"; b.title = L("移除", "Remove");
+      b.onclick = () => { localStorage.setItem(tokKey(), JSON.stringify(customTokens().filter((t) => t !== addr))); loadWallet(); };
+      td.append(b);
+    }
+    tr.append(td);
+    return tr;
+  }
+  let walletSeq = 0;
+  async function loadWallet() {
+    if (!S.client || !S.provider) return;
+    const seq = ++walletSeq, acct = S.client.account;
+    $("wallet").classList.remove("hidden");
+    $("wAddr").textContent = acct;
+    $("wLink").replaceChildren(explorerLink("address", acct) || "");
+    const body = $("wAssets");
+    body.replaceChildren(assetRow("…", null, L("读取中", "loading"), false));
+    const defaults = DEFAULT_TOKENS[S.client.chainId] || [], custom = customTokens();
+    const [native, ...toks] = await Promise.all([S.provider.getBalance(acct),
+      ...[...defaults, ...custom].map((a) => readToken(a).catch(() => null))]);
+    if (seq !== walletSeq) return; // 期间又触发了刷新
+    const rows = [assetRow(S.net.symbol, null, fmtAmt(native, 18), false)];
+    toks.forEach((t, k) => {
+      const isCustom = k >= defaults.length;
+      if (t && (isCustom || t.bal > 0n)) rows.push(assetRow(t.sym, t.addr, fmtAmt(t.bal, t.dec), isCustom));
+      else if (!t && isCustom) rows.push(assetRow("?", custom[k - defaults.length], L("读取失败", "read failed"), true));
+    });
+    body.replaceChildren(...rows);
   }
 
   function renderPick() {
@@ -217,6 +275,7 @@
     });
     $("modeHint").textContent = HINT()[i.mode];
     renderModeBtns(i.mode);
+    loadWallet().catch(() => {}); // 存入/部署/gas 都会改变钱包余额
     return i;
   }
 
@@ -267,6 +326,23 @@
   // ---------- 事件绑定 ----------
   action("connect", connect);
   action("welcomeConnect", connect);
+  $("wRefresh").addEventListener("click", () => loadWallet().catch((e) => toast(errMsg(e), true)));
+  $("wCopy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(S.client.account); toast(L("地址已复制", "Address copied")); }
+    catch (_) { toast(L("复制失败，请手动选择地址", "Copy failed, select the address manually"), true); }
+  });
+  $("wAdd").addEventListener("click", async () => {
+    try {
+      const a = parseAddr($("wToken").value, L("代币地址", "Token address"));
+      const list = customTokens();
+      if (list.includes(a) || (DEFAULT_TOKENS[S.client.chainId] || []).includes(a)) throw new Error(L("该代币已在列表中", "Token already listed"));
+      const t = await readToken(a).catch(() => { throw new Error(L("读取失败：不是当前网络上的 ERC-20 合约", "Read failed: not an ERC-20 contract on this network")); });
+      localStorage.setItem(tokKey(), JSON.stringify([...list, a]));
+      $("wToken").value = "";
+      toast(L(`已添加 ${t.sym}`, `Added ${t.sym}`));
+      await loadWallet();
+    } catch (e) { toast(errMsg(e), true); }
+  });
   document.querySelectorAll(".back").forEach((b) => b.addEventListener("click", renderPick));
   action("goCreate", async () => {
     S.seed = PQVault.newSeed();
@@ -346,6 +422,7 @@
   // 切换语言后重绘动态内容（静态文本由 i18n.js 处理）
   document.addEventListener("langchange", () => {
     renderConn();
+    loadWallet().catch(() => {});
     if (S.client && !$("pick").classList.contains("hidden")) renderPick();
     if (lastInfo && !$("dash").classList.contains("hidden")) {
       $("dMode").textContent = MODE_NAME()[lastInfo.mode];
