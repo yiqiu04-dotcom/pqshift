@@ -3,17 +3,19 @@
   "use strict";
   const E = window.ethers;
   const $ = (id) => document.getElementById(id);
-  const SECTIONS = ["pick", "create", "import", "unlock", "dash"];
+  const SECTIONS = ["welcome", "pick", "create", "import", "unlock", "dash"];
   const S = { client: null, artifact: null, seed: null, busy: false, net: null };
+  const L = (zh, en) => window.I18N.L(zh, en);
 
   // 支持的网络。chainIdHex 用于 wallet_switchEthereumChain / wallet_addEthereumChain
   const NETWORKS = {
-    56: { name: "BNB Smart Chain 主网", symbol: "BNB", mainnet: true, explorer: "https://bscscan.com",
+    56: { name: "BNB Smart Chain Mainnet", symbol: "BNB", mainnet: true, explorer: "https://bscscan.com",
           rpc: ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com"] },
-    97: { name: "BNB Smart Chain 测试网", symbol: "tBNB", mainnet: false, explorer: "https://testnet.bscscan.com",
+    97: { name: "BNB Smart Chain Testnet", symbol: "tBNB", mainnet: false, explorer: "https://testnet.bscscan.com",
           rpc: ["https://data-seed-prebsc-1-s1.bnbchain.org:8545", "https://bsc-testnet-rpc.publicnode.com"] },
   };
-  const LOCAL = { name: "本地开发链", symbol: "ETH", mainnet: false, explorer: null };
+  const LOCAL = { name: "Local devnet", symbol: "ETH", mainnet: false, explorer: null };
+  const netLabel = (n) => n === LOCAL ? L("本地开发链", "Local devnet") : n.mainnet ? L("BSC 主网", "BSC Mainnet") : L("BSC 测试网", "BSC Testnet");
   const netOf = (id) => NETWORKS[id] || (id === 131277322940537 || id === 1337 || id === 31337 ? LOCAL : null);
 
   const show = (id) => SECTIONS.forEach((s) => $(s).classList.toggle("hidden", s !== id));
@@ -46,7 +48,7 @@
   /** 取出给用户看的错误原因（ethers 会把钱包错误包成 "could not coalesce error"） */
   function errMsg(e) {
     for (let x = e, i = 0; x && i < 5; i++) {
-      if (x.code === 4001 || x.code === "ACTION_REJECTED") return "你在钱包中拒绝了请求";
+      if (x.code === 4001 || x.code === "ACTION_REJECTED") return L("你在钱包中拒绝了请求", "You rejected the request in your wallet");
       const inner = x.error || (x.info && x.info.error) || x.cause;
       if (!inner) return x.reason || x.shortMessage || x.message || String(x);
       x = inner;
@@ -62,7 +64,7 @@
       document.querySelectorAll("button").forEach((b) => (b.disabled = true));
       try { await fn(); } catch (e) {
         toast(errMsg(e), true);
-        log("失败：" + errMsg(e));
+        log(L("失败：", "Failed: ") + errMsg(e));
         // 失败后同步面板，例如显示「重发未确认交易」
         if (!$("dash").classList.contains("hidden")) await refresh().catch(() => {});
       }
@@ -76,14 +78,16 @@
   /** 签名前的确认框（一次性密钥签了就不能撤回） */
   function confirmSign({ mode, to, value, data, callGas }) {
     const self = S.client && to.toLowerCase() === S.client.vault.target.toLowerCase();
-    const rows = [["模式", mode], ["目标", self ? "金库自身（管理操作）" : to],
-                  ["金额", E.formatEther(value) + " " + S.net.symbol], ["调用数据", data === "0x" ? "无" : data.slice(0, 10) + "…"],
-                  ["内部 gas 预算", callGas.toLocaleString()]];
+    $("cfTitle").textContent = L("确认签名", "Confirm signature");
+    const rows = [[L("模式", "Mode"), mode], [L("目标", "Target"), self ? L("金库自身（管理操作）", "the vault itself (admin op)") : to],
+                  [L("金额", "Amount"), E.formatEther(value) + " " + S.net.symbol],
+                  [L("调用数据", "Calldata"), data === "0x" ? L("无", "none") : data.slice(0, 10) + "…"],
+                  [L("内部 gas 预算", "Inner gas budget"), callGas.toLocaleString()]];
     const body = $("cfBody");
     body.replaceChildren(...rows.map(([k, v]) => {
       const p = document.createElement("p");
       p.innerHTML = "<span class='mute'></span> <span class='mono'></span>";
-      p.children[0].textContent = k + "：";
+      p.children[0].textContent = k + L("：", ": ");
       p.children[1].textContent = v;
       return p;
     }));
@@ -113,7 +117,7 @@
   }
 
   async function connect() {
-    if (!window.ethereum) throw new Error("未检测到钱包，请安装 MetaMask 等浏览器钱包");
+    if (!window.ethereum) throw new Error(L("未检测到钱包，请安装 MetaMask 等浏览器钱包", "No wallet detected. Install MetaMask or another browser wallet"));
     await window.ethereum.request({ method: "eth_requestAccounts" });
     const want = Number($("netSel").value);
     let cur = Number(await window.ethereum.request({ method: "eth_chainId" }));
@@ -121,14 +125,16 @@
       S.connecting = true;
       try { await switchChain(want); } finally { setTimeout(() => (S.connecting = false), 1500); }
       cur = Number(await window.ethereum.request({ method: "eth_chainId" }));
-      if (cur !== want) throw new Error("钱包没有切换到所选网络");
+      if (cur !== want) throw new Error(L("钱包没有切换到所选网络", "The wallet did not switch to the selected network"));
     }
     const net = netOf(cur);
-    if (!net) throw new Error(`当前钱包网络（链 ${cur}）不受支持，请选择 BSC 主网或测试网`);
+    if (!net) throw new Error(L(`当前钱包网络（链 ${cur}）不受支持，请选择 BSC 主网或测试网`, `Wallet network (chain ${cur}) is not supported. Choose BSC mainnet or testnet`));
     if (net.mainnet && localStorage.getItem("pqshift:mainnetAck") !== "1") {
-      const ok = window.confirm("你正在连接 BSC 主网，会使用真实 BNB。\n\n本合约尚未经过第三方安全审计，可能存在导致资金损失的漏洞。" +
-        "请只存入你能承受全部损失的小额资金。\n\n确定继续？");
-      if (!ok) throw new Error("已取消连接主网");
+      const ok = window.confirm(L("你正在连接 BSC 主网，会使用真实 BNB。\n\n本合约尚未经过第三方安全审计，可能存在导致资金损失的漏洞。" +
+        "请只存入你能承受全部损失的小额资金。\n\n确定继续？",
+        "You are connecting to BSC mainnet with real BNB.\n\nThis contract has not been third-party audited and may contain bugs that lose funds. " +
+        "Only deposit small amounts you can afford to lose entirely.\n\nContinue?"));
+      if (!ok) throw new Error(L("已取消连接主网", "Mainnet connection cancelled"));
       localStorage.setItem("pqshift:mainnetAck", "1");
     }
     // 切链后必须新建 provider，否则 ethers 会报 network changed
@@ -137,11 +143,17 @@
     S.artifact = S.artifact || (await (await fetch("vault-artifact.json")).json());
     S.client = await new PQVault.VaultClient({ provider, signer, artifact: S.artifact }).init();
     S.net = net;
-    $("acct").textContent = `${short(S.client.account)} · ${net.name}`;
-    $("connect").textContent = "已连接";
-    $("netBanner").textContent = net.mainnet ? "⚠ 主网 · 真实资金 · 合约未审计" : net === LOCAL ? "本地开发链" : "测试网 · 测试币无价值";
-    $("netBanner").className = "netbanner " + (net.mainnet ? "main" : "test");
+    renderConn();
     renderPick();
+  }
+  function renderConn() {
+    const net = S.net;
+    if (!net || !S.client) return;
+    $("acct").textContent = `${short(S.client.account)} · ${netLabel(net)}`;
+    $("connect").textContent = L("已连接", "Connected");
+    $("netBanner").textContent = net.mainnet ? L("⚠ 主网 · 真实资金 · 合约未审计", "⚠ MAINNET · real funds · unaudited contract")
+      : net === LOCAL ? L("本地开发链", "Local devnet") : L("测试网 · 测试币无价值", "TESTNET · test coins have no value");
+    $("netBanner").className = "netbanner " + (net.mainnet ? "main" : "test");
   }
 
   function renderPick() {
@@ -149,11 +161,11 @@
     const list = S.client.knownVaults();
     const box = $("known");
     box.replaceChildren();
-    if (!list.length) box.innerHTML = "<p class='mute'>本设备上还没有金库。</p>";
+    if (!list.length) box.innerHTML = `<p class='mute'>${L("本设备上还没有金库。", "No vaults on this device yet.")}</p>`;
     for (const a of list) {
       const row = document.createElement("div");
       row.className = "vault-item";
-      row.innerHTML = "<span class='mono'></span><button class='btn ghost'>打开</button>";
+      row.innerHTML = `<span class='mono'></span><button class='btn ghost'>${L("打开", "Open")}</button>`;
       row.children[0].textContent = a;
       row.children[1].onclick = () => { S.client.attach(a); $("unPw").value = ""; show("unlock"); };
       box.append(row);
@@ -167,25 +179,30 @@
     $("step").textContent = n;
   }
   function checkPw(pw, pw2) {
-    if (pw.length < 10) throw new Error("密码至少 10 位");
-    if (pw2 !== undefined && pw !== pw2) throw new Error("两次输入的密码不一致");
+    if (pw.length < 10) throw new Error(L("密码至少 10 位", "Password must be at least 10 characters"));
+    if (pw2 !== undefined && pw !== pw2) throw new Error(L("两次输入的密码不一致", "Passwords do not match"));
   }
   async function openDash() {
     $("log").replaceChildren();
     show("dash");
     await refresh();
-    if ((S.client.loadState() || {}).pending) toast("检测到未确认交易，请点击「重发未确认交易」");
+    if ((S.client.loadState() || {}).pending) toast(L("检测到未确认交易，请点击「重发未确认交易」", "Unconfirmed tx detected. Click \"Resend pending tx\""));
   }
 
-  const MODE_CN = { ECDSA_ONLY: "仅 ECDSA", HYBRID: "混合", PQ_ONLY: "仅后量子" };
-  const HINT = {
-    ECDSA_ONLY: "当前只靠钱包签名，量子计算机破解私钥即可盗币。建议开启混合模式。",
-    HYBRID: "每笔交易需要钱包签名 + 后量子签名。确认备份无误后可永久切换到仅后量子模式。",
-    PQ_ONLY: "已完成迁移：只认后量子签名，钱包私钥泄露也无法动用资金。此状态不可逆。",
-  };
+  const MODE_NAME = () => ({ ECDSA_ONLY: L("仅 ECDSA", "ECDSA only"), HYBRID: L("混合", "Hybrid"), PQ_ONLY: L("仅后量子", "PQ only") });
+  const HINT = () => ({
+    ECDSA_ONLY: L("当前只靠钱包签名，量子计算机破解私钥即可盗币。建议开启混合模式。",
+      "Protected by the wallet signature only; a quantum computer that cracks the key can steal funds. Enable hybrid mode."),
+    HYBRID: L("每笔交易需要钱包签名 + 后量子签名。确认备份无误后可永久切换到仅后量子模式。",
+      "Every tx needs a wallet signature + a post-quantum signature. Once your backup is verified, switch permanently to PQ-only."),
+    PQ_ONLY: L("已完成迁移：只认后量子签名，钱包私钥泄露也无法动用资金。此状态不可逆。",
+      "Migration complete: only post-quantum signatures are accepted; a leaked wallet key can't move funds. This is irreversible."),
+  });
+  let lastInfo = null;
   async function refresh() {
     const i = await S.client.info();
-    $("dMode").textContent = MODE_CN[i.mode];
+    lastInfo = i;
+    $("dMode").textContent = MODE_NAME()[i.mode];
     $("dBal").textContent = Number(E.formatEther(i.balance)).toFixed(4) + " " + S.net.symbol;
     const va = explorerLink("address", i.vault);
     $("dAddr").replaceChildren(va || i.vault);
@@ -198,7 +215,7 @@
     document.querySelectorAll(".steps li").forEach((li, k) => {
       li.className = k === at ? "on" : k < at ? "done" : "";
     });
-    $("modeHint").textContent = HINT[i.mode];
+    $("modeHint").textContent = HINT()[i.mode];
     renderModeBtns(i.mode);
     return i;
   }
@@ -207,17 +224,20 @@
   /** 执行一笔金库交易并汇报结果 */
   async function runTx(label, fn) {
     const r = await fn();
-    if (r && r.innerFailed) { toast(`${label}：内部调用失败（${r.reason}），密钥已自动轮换`, true); log(`${label} 内部调用失败`, r.hash); }
-    else { toast(`${label} 成功`); log(`${label} 成功`, r && r.hash); }
+    if (r && r.innerFailed) {
+      toast(L(`${label}：内部调用失败（${r.reason}），密钥已自动轮换`, `${label}: inner call failed (${r.reason}), key rotated automatically`), true);
+      log(L(`${label} 内部调用失败`, `${label} inner call failed`), r.hash);
+    } else { toast(L(`${label} 成功`, `${label} succeeded`)); log(L(`${label} 成功`, `${label} succeeded`), r && r.hash); }
     await refresh();
     return r;
   }
   function renderModeBtns(mode) {
     const defs = {
-      ECDSA_ONLY: [["开启混合模式", "", () => S.client.enableHybrid(opt)]],
-      HYBRID: [["回退到仅 ECDSA", "ghost", () => S.client.rollbackToEcdsa(opt)],
-               ["永久切换到仅后量子", "danger", async () => {
-                 if (!window.confirm("切换后不可逆，且只能用后量子种子动用资金。确定种子已离线备份？")) throw new Error("已取消");
+      ECDSA_ONLY: [[L("开启混合模式", "Enable hybrid mode"), "", () => S.client.enableHybrid(opt)]],
+      HYBRID: [[L("回退到仅 ECDSA", "Roll back to ECDSA only"), "ghost", () => S.client.rollbackToEcdsa(opt)],
+               [L("永久切换到仅后量子", "Switch permanently to PQ only"), "danger", async () => {
+                 if (!window.confirm(L("切换后不可逆，且只能用后量子种子动用资金。确定种子已离线备份？",
+                   "This is irreversible and funds can then only be moved with the post-quantum seed. Is your seed backed up offline?"))) throw new Error(L("已取消", "Cancelled"));
                  return S.client.finalizePqOnly(opt);
                }]],
       PQ_ONLY: [],
@@ -235,17 +255,18 @@
 
   function parseAmount(s, decimals) {
     s = (s || "").trim();
-    if (!/^\d+(\.\d+)?$/.test(s)) throw new Error("请输入有效数量");
+    if (!/^\d+(\.\d+)?$/.test(s)) throw new Error(L("请输入有效数量", "Enter a valid amount"));
     const v = E.parseUnits(s, decimals);
-    if (v <= 0n) throw new Error("数量必须大于 0");
+    if (v <= 0n) throw new Error(L("数量必须大于 0", "Amount must be greater than 0"));
     return v;
   }
   function parseAddr(s, what) {
-    try { return E.getAddress((s || "").trim()); } catch (_) { throw new Error(what + "格式不正确"); }
+    try { return E.getAddress((s || "").trim()); } catch (_) { throw new Error(what + L("格式不正确", " is invalid")); }
   }
 
   // ---------- 事件绑定 ----------
   action("connect", connect);
+  action("welcomeConnect", connect);
   document.querySelectorAll(".back").forEach((b) => b.addEventListener("click", renderPick));
   action("goCreate", async () => {
     S.seed = PQVault.newSeed();
@@ -257,21 +278,21 @@
   action("goImport", async () => show("import"));
   action("c1next", async () => createStep(2));
   action("c2next", async () => {
-    if ($("seedCheck").value.trim().toLowerCase() !== S.seed.slice(-8)) throw new Error("与种子末 8 位不一致，请重新核对备份");
+    if ($("seedCheck").value.trim().toLowerCase() !== S.seed.slice(-8)) throw new Error(L("与种子末 8 位不一致，请重新核对备份", "Doesn't match the last 8 characters of the seed. Check your backup"));
     createStep(3);
   });
   action("deploy", async () => {
     checkPw($("pw1").value, $("pw2").value);
-    toast("正在部署，请在钱包中确认…");
+    toast(L("正在部署，请在钱包中确认…", "Deploying, confirm in your wallet…"));
     const addr = await S.client.deploy(S.seed, $("pw1").value, { hybrid: $("hybridOn").checked });
     S.seed = null; // 种子已加密保存，内存里只留在 client 中
     $("seedBox").textContent = "";
-    log("金库已部署", addr);
+    log(L("金库已部署", "Vault deployed"), addr);
     await openDash();
   });
   action("doImport", async () => {
     checkPw($("impPw").value);
-    const addr = parseAddr($("impAddr").value, "金库地址");
+    const addr = parseAddr($("impAddr").value, L("金库地址", "Vault address"));
     await S.client.importVault(addr, $("impSeed").value.trim(), $("impPw").value);
     $("impSeed").value = $("impPw").value = "";
     await openDash();
@@ -285,29 +306,29 @@
     const v = parseAmount($("depAmt").value, 18);
     await S.client.deposit(v);
     $("depAmt").value = "";
-    toast("存入成功"); log(`存入 ${E.formatEther(v)} ${S.net.symbol}`);
+    toast(L("存入成功", "Deposit succeeded")); log(L("存入 ", "Deposited ") + `${E.formatEther(v)} ${S.net.symbol}`);
     await refresh();
   });
   action("doSend", async () => {
-    const to = parseAddr($("txTo").value, "收款地址");
+    const to = parseAddr($("txTo").value, L("收款地址", "Recipient address"));
     const tokenS = $("txToken").value.trim();
     if (tokenS) {
-      const token = parseAddr(tokenS, "代币地址");
+      const token = parseAddr(tokenS, L("代币地址", "Token address"));
       const t = await S.client.tokenInfo(token);
       const amt = parseAmount($("txAmt").value, t.decimals);
-      if (amt > t.balance) throw new Error(`金库 ${t.symbol} 余额不足`);
-      await runTx(`转出 ${$("txAmt").value} ${t.symbol}`, () => S.client.sendToken(token, to, amt, opt));
+      if (amt > t.balance) throw new Error(L(`金库 ${t.symbol} 余额不足`, `Insufficient vault ${t.symbol} balance`));
+      await runTx(L("转出 ", "Send ") + `${$("txAmt").value} ${t.symbol}`, () => S.client.sendToken(token, to, amt, opt));
     } else {
       const amt = parseAmount($("txAmt").value, 18);
-      if (amt > (await S.client.info()).balance) throw new Error("金库余额不足");
-      await runTx(`转出 ${$("txAmt").value}`, () => S.client.sendEth(to, amt, opt));
+      if (amt > (await S.client.info()).balance) throw new Error(L("金库余额不足", "Insufficient vault balance"));
+      await runTx(L("转出 ", "Send ") + $("txAmt").value, () => S.client.sendEth(to, amt, opt));
     }
     $("txAmt").value = "";
   });
   action("resend", async () => {
     const r = await S.client.resumePending();
-    toast(r && r.synced ? "交易已上链，状态已同步" : "已重发同一笔交易（未重新签名）");
-    log("重发未确认交易", r && r.hash);
+    toast(r && r.synced ? L("交易已上链，状态已同步", "Tx is on-chain, state synced") : L("已重发同一笔交易（未重新签名）", "Rebroadcast the same tx (not re-signed)"));
+    log(L("重发未确认交易", "Resent pending tx"), r && r.hash);
     await refresh();
   });
 
@@ -316,8 +337,21 @@
     // 连接流程里我们自己切链，此时不刷新；之后用户在钱包里切链则刷新页面
     window.ethereum.on && window.ethereum.on("chainChanged", () => { if (!S.connecting) location.reload(); });
   } else {
-    $("notice").textContent = "未检测到浏览器钱包。请安装 MetaMask 后刷新页面。";
+    const setNotice = () => ($("notice").textContent = L("未检测到浏览器钱包。请安装 MetaMask 后刷新页面。",
+      "No browser wallet detected. Install MetaMask and reload the page."));
+    setNotice();
+    document.addEventListener("langchange", setNotice);
     $("notice").classList.remove("hidden");
   }
+  // 切换语言后重绘动态内容（静态文本由 i18n.js 处理）
+  document.addEventListener("langchange", () => {
+    renderConn();
+    if (S.client && !$("pick").classList.contains("hidden")) renderPick();
+    if (lastInfo && !$("dash").classList.contains("hidden")) {
+      $("dMode").textContent = MODE_NAME()[lastInfo.mode];
+      $("modeHint").textContent = HINT()[lastInfo.mode];
+      renderModeBtns(lastInfo.mode);
+    }
+  });
   window.PQApp = { state: S, refresh }; // 供自动化测试读取
 })();

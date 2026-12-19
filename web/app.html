@@ -3,114 +3,165 @@
 <head>
 <meta charset="utf-8">
 <title>PQShift 金库 · 后量子迁移</title>
+<meta name="i18n" data-title-en="PQShift Vault · Post-Quantum Migration">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src *; img-src 'self' data:">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header>
-  <h1>PQ<b>Shift</b> 金库</h1>
-  <div id="acct" class="mute">未连接钱包</div>
-  <select id="netSel" title="网络">
-    <option value="97">BSC 测试网</option>
-    <option value="56">BSC 主网（真实资金）</option>
-    <option value="0">保持钱包当前网络</option>
+  <h1><a href="index.html">PQ<b>Shift</b></a> <span class="mute">/ vault</span><span class="cursor">_</span></h1>
+  <div id="acct" class="mute" data-en="wallet not connected">未连接钱包</div>
+  <select id="netSel" title="网络" data-en-title="Network">
+    <option value="97" data-en="BSC testnet">BSC 测试网</option>
+    <option value="56" data-en="BSC mainnet (real funds)">BSC 主网（真实资金）</option>
+    <option value="0" data-en="Keep wallet's current network">保持钱包当前网络</option>
   </select>
-  <button id="connect" class="btn">连接钱包</button>
+  <button class="btn ghost lang-toggle" type="button">EN / 中</button>
+  <button id="connect" class="btn" data-en="Connect wallet">连接钱包</button>
 </header>
 <div id="netBanner" class="netbanner hidden"></div>
 <main>
   <div id="notice" class="card warn hidden"></div>
 
+  <section id="welcome">
+    <div class="w-hero">
+      <div>
+        <span class="chip">● HybridVault · BSC testnet / mainnet</span>
+        <h2 data-en="Your post-quantum vault console">你的后量子金库控制台</h2>
+        <p class="mute" data-en="Put assets in a fixed-address vault guarded by wallet + post-quantum dual signatures, then upgrade to PQ-only in one click. Address and funds never change.">把资产放进一个固定地址的金库，用钱包签名 + 后量子签名双重保护，再一键升级到仅后量子模式。地址和资金全程不变。</p>
+        <div class="row"><button id="welcomeConnect" class="btn" data-en="▶ Connect wallet to start">▶ 连接钱包开始</button><a class="btn ghost" href="index.html#vault" data-en="See the demo first">先看演示</a></div>
+      </div>
+      <div class="w-term mono"><div class="t-bar"><i></i><i></i><i></i><span>root@pqshift:~</span></div>
+        <div class="c-d" data-en="# after connecting you can">#  连接后你可以</div>
+        <div><span class="acc">$</span> vault create --mode HYBRID</div>
+        <div><span class="acc">$</span> vault deposit 0.1 BNB</div>
+        <div><span class="acc">$</span> vault send --to 0x… --sig ecdsa+pq</div>
+        <div><span class="acc">$</span> vault upgrade --to PQ_ONLY</div>
+        <div><span class="acc">$</span> vault restore --seed 0x…<span class="cursor">█</span></div></div>
+    </div>
+    <div class="eyebrow">quick start</div>
+    <div class="w-grid4">
+      <div class="card"><span class="idx">01</span><h3 data-en="Connect wallet">连接钱包</h3><p class="mute" data-en="MetaMask or any EIP-1193 wallet; the selected BSC network is added and switched automatically.">MetaMask 等 EIP-1193 钱包，自动添加并切换到所选 BSC 网络。</p></div>
+      <div class="card"><span class="idx">02</span><h3 data-en="Back up PQ seed">备份后量子种子</h3><p class="mute" data-en="32-byte seed, encrypted locally with PBKDF2 600k + AES-GCM. Never uploaded.">32 字节种子，本地 PBKDF2 60 万次 + AES-GCM 加密保存，不上传。</p></div>
+      <div class="card"><span class="idx">03</span><h3 data-en="Deploy vault">部署金库</h3><p class="mute" data-en="About 1.15M gas, ≈ 0.00006 BNB on mainnet. Can deploy straight into hybrid mode.">部署约 115 万 gas，主网约 0.00006 BNB。可直接以混合模式部署。</p></div>
+      <div class="card"><span class="idx">04</span><h3 data-en="Upgrade to PQ_ONLY">升级到 PQ_ONLY</h3><p class="mute" data-en="Once PQ signing works, close the ECDSA path. Even a quantum computer can't move funds.">确认后量子签名可用后关闭 ECDSA 路径，量子计算机也无法动用。</p></div>
+    </div>
+    <div class="eyebrow">migration modes</div>
+    <div class="w-grid3">
+      <div class="card mode-card"><code>ECDSA_ONLY</code><p class="mute" data-en="Wallet signature only, same as a normal account. For fresh deposits before the seed is backed up.">只需钱包签名，与普通账户相同。适合刚存入、尚未备份种子时。</p><div class="sec"><i style="width:30%"></i></div></div>
+      <div class="card mode-card on"><code>HYBRID</code><p class="mute" data-en="Every tx needs both a wallet and a post-quantum signature; funds stay safe if either one is broken.">每笔交易同时需要钱包签名和后量子签名，任一被攻破资产仍安全。</p><div class="sec"><i style="width:75%"></i></div></div>
+      <div class="card mode-card"><code>PQ_ONLY</code><p class="mute" data-en="Post-quantum signature only. Even if Shor's algorithm cracks the wallet key, funds can't move.">只认后量子签名。即使钱包私钥被 Shor 算法破解也无法转出。</p><div class="sec"><i style="width:100%"></i></div></div>
+    </div>
+    <div class="eyebrow">network & security</div>
+    <div class="w-grid2">
+      <div class="card"><table class="spec mono">
+        <tr><td>chain</td><td data-en="BSC testnet 97 / mainnet 56">BSC 测试网 97 / 主网 56</td></tr>
+        <tr><td>pq_signature</td><td data-en="ML-DSA-65 (0x71) · SLH-DSA (0x72) · Lamport fallback">ML-DSA-65 (0x71) · SLH-DSA (0x72) · Lamport 回退</td></tr>
+        <tr><td>hybrid_tx_gas</td><td data-en="≈ 238k (precompile) / ≈ 680k (Lamport)">≈ 238k（预编译）/ ≈ 680k（Lamport）</td></tr>
+        <tr><td>key_storage</td><td data-en="browser-local · PBKDF2-600k + AES-GCM">浏览器本地 · PBKDF2-600k + AES-GCM</td></tr>
+        <tr><td>contract</td><td>HybridVault.sol · solc 0.8.24</td></tr>
+      </table></div>
+      <div class="card warn-card"><h3 data-en="Read before use">使用前请知悉</h3><ul class="mute">
+        <li data-en="The contract is not third-party audited. On mainnet only deposit small amounts you can afford to lose.">合约尚未经过第三方审计，主网只存入能承受损失的小额资金。</li>
+        <li data-en="If the PQ seed is lost, a PQ_ONLY vault can never be moved again.">后量子种子丢失后，PQ_ONLY 模式下金库无法再动用。</li>
+        <li data-en="Each Lamport key signs once; after signing you can only broadcast that one tx.">Lamport 密钥每把只能签一次，签名后只能广播这一笔。</li>
+        <li data-en-html='Testnet BNB: &lt;a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noopener"&gt;BNB Chain Faucet&lt;/a&gt;'>测试币领取：<a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noopener">BNB Chain Faucet</a></li>
+      </ul></div>
+    </div>
+  </section>
+
   <section id="pick" class="card hidden">
-    <h2>选择金库</h2>
+    <h2 data-en="Choose a vault">选择金库</h2>
     <div id="known"></div>
     <div class="row">
-      <button id="goCreate" class="btn">创建新金库</button>
-      <button id="goImport" class="btn ghost">从备份恢复</button>
+      <button id="goCreate" class="btn" data-en="Create new vault">创建新金库</button>
+      <button id="goImport" class="btn ghost" data-en="Restore from backup">从备份恢复</button>
     </div>
   </section>
 
   <section id="create" class="card hidden">
-    <h2>创建金库 · 第 <span id="step">1</span>/3 步</h2>
+    <h2><span data-en="Create vault · step ">创建金库 · 第 </span><span id="step">1</span><span data-en="/3">/3 步</span></h2>
     <div id="c1">
-      <p>下面是你的<b>后量子种子</b>。它和钱包私钥同等重要：丢了无法再动用金库（进入仅后量子模式后），泄露则他人可签名。请抄写在纸上离线保存。</p>
+      <p data-en-html="Below is your &lt;b&gt;post-quantum seed&lt;/b&gt;. It matters as much as your wallet key: lose it and the vault can't be moved (once PQ-only); leak it and others can sign. Write it on paper and keep it offline.">下面是你的<b>后量子种子</b>。它和钱包私钥同等重要：丢了无法再动用金库（进入仅后量子模式后），泄露则他人可签名。请抄写在纸上离线保存。</p>
       <div id="seedBox" class="mono box"></div>
-      <div class="row"><button id="c1next" class="btn">我已抄写</button></div>
+      <div class="row"><button id="c1next" class="btn" data-en="I've written it down">我已抄写</button></div>
     </div>
     <div id="c2" class="hidden">
-      <p>请输入种子的<b>最后 8 个字符</b>，确认已正确备份：</p>
+      <p data-en-html="Enter the &lt;b&gt;last 8 characters&lt;/b&gt; of the seed to confirm your backup:">请输入种子的<b>最后 8 个字符</b>，确认已正确备份：</p>
       <input id="seedCheck" class="mono" maxlength="8" autocomplete="off">
-      <div class="row"><button id="c2next" class="btn">确认</button></div>
+      <div class="row"><button id="c2next" class="btn" data-en="Confirm">确认</button></div>
     </div>
     <div id="c3" class="hidden">
-      <p>设置本设备的解锁密码（至少 10 位，用于加密本地保存的种子，不会上传）：</p>
-      <input id="pw1" type="password" placeholder="密码"><input id="pw2" type="password" placeholder="再次输入">
-      <label><input id="hybridOn" type="checkbox" checked> 直接以混合模式部署（推荐：每笔交易同时需要钱包签名和后量子签名）</label>
-      <div class="row"><button id="deploy" class="btn">部署金库</button></div>
+      <p data-en="Set an unlock password for this device (at least 10 chars; encrypts the locally stored seed, never uploaded):">设置本设备的解锁密码（至少 10 位，用于加密本地保存的种子，不会上传）：</p>
+      <input id="pw1" type="password" placeholder="密码" data-en-placeholder="Password"><input id="pw2" type="password" placeholder="再次输入" data-en-placeholder="Repeat password">
+      <label><input id="hybridOn" type="checkbox" checked> <span data-en="Deploy directly in hybrid mode (recommended: every tx needs both wallet and post-quantum signatures)">直接以混合模式部署（推荐：每笔交易同时需要钱包签名和后量子签名）</span></label>
+      <div class="row"><button id="deploy" class="btn" data-en="Deploy vault">部署金库</button></div>
     </div>
   </section>
 
   <section id="import" class="card hidden">
-    <h2>从备份恢复</h2>
-    <input id="impAddr" class="mono" placeholder="金库地址 0x…">
-    <input id="impSeed" class="mono" placeholder="后量子种子 0x…（64 位十六进制）" autocomplete="off">
-    <input id="impPw" type="password" placeholder="为本设备设置解锁密码（至少 10 位）">
-    <div class="row"><button id="doImport" class="btn">恢复</button><button class="btn ghost back">返回</button></div>
+    <h2 data-en="Restore from backup">从备份恢复</h2>
+    <input id="impAddr" class="mono" placeholder="金库地址 0x…" data-en-placeholder="Vault address 0x…">
+    <input id="impSeed" class="mono" placeholder="后量子种子 0x…（64 位十六进制）" data-en-placeholder="Post-quantum seed 0x… (64 hex chars)" autocomplete="off">
+    <input id="impPw" type="password" placeholder="为本设备设置解锁密码（至少 10 位）" data-en-placeholder="Set an unlock password for this device (min 10 chars)">
+    <div class="row"><button id="doImport" class="btn" data-en="Restore">恢复</button><button class="btn ghost back" data-en="Back">返回</button></div>
   </section>
 
   <section id="unlock" class="card hidden">
-    <h2>解锁金库</h2>
-    <input id="unPw" type="password" placeholder="本设备解锁密码">
-    <div class="row"><button id="doUnlock" class="btn">解锁</button><button class="btn ghost back">返回</button></div>
+    <h2 data-en="Unlock vault">解锁金库</h2>
+    <input id="unPw" type="password" placeholder="本设备解锁密码" data-en-placeholder="Device unlock password">
+    <div class="row"><button id="doUnlock" class="btn" data-en="Unlock">解锁</button><button class="btn ghost back" data-en="Back">返回</button></div>
   </section>
 
   <section id="dash" class="hidden">
     <div class="card">
       <div class="stats">
-        <div class="stat"><span>模式</span><b id="dMode">-</b></div>
-        <div class="stat"><span>余额</span><b id="dBal">-</b></div>
-        <div class="stat"><span>已执行</span><b id="dNonce">-</b></div>
-        <div class="stat"><span>当前密钥</span><b id="dKey">-</b></div>
+        <div class="stat"><span data-en="Mode">模式</span><b id="dMode">-</b></div>
+        <div class="stat"><span data-en="Balance">余额</span><b id="dBal">-</b></div>
+        <div class="stat"><span data-en="Executed">已执行</span><b id="dNonce">-</b></div>
+        <div class="stat"><span data-en="Current key">当前密钥</span><b id="dKey">-</b></div>
       </div>
-      <p class="mono mute">金库 <span id="dAddr"></span> · ECDSA 签名人 <span id="dSigner"></span></p>
-      <div id="pendingBar" class="warn hidden">有一笔已签名但未确认的交易。<button id="resend" class="btn">重发未确认交易</button></div>
+      <p class="mono mute"><span data-en="vault ">金库 </span><span id="dAddr"></span><span data-en=" · ECDSA signer "> · ECDSA 签名人 </span><span id="dSigner"></span></p>
+      <div id="pendingBar" class="warn hidden"><span data-en="A signed transaction is still unconfirmed. ">有一笔已签名但未确认的交易。</span><button id="resend" class="btn" data-en="Resend pending tx">重发未确认交易</button></div>
     </div>
     <div class="grid">
       <div class="card">
-        <h3>存入原生币</h3>
-        <input id="depAmt" placeholder="数量，例如 0.1">
-        <div class="row"><button id="doDeposit" class="btn">存入</button></div>
+        <h3 data-en="Deposit native coin">存入原生币</h3>
+        <input id="depAmt" placeholder="数量，例如 0.1" data-en-placeholder="Amount, e.g. 0.1">
+        <div class="row"><button id="doDeposit" class="btn" data-en="Deposit">存入</button></div>
       </div>
       <div class="card">
-        <h3>转出</h3>
-        <input id="txTo" class="mono" placeholder="收款地址 0x…">
-        <input id="txToken" class="mono" placeholder="代币合约地址（留空 = 原生币）">
-        <input id="txAmt" placeholder="数量">
-        <div class="row"><button id="doSend" class="btn">签名并发送</button></div>
+        <h3 data-en="Send">转出</h3>
+        <input id="txTo" class="mono" placeholder="收款地址 0x…" data-en-placeholder="Recipient 0x…">
+        <input id="txToken" class="mono" placeholder="代币合约地址（留空 = 原生币）" data-en-placeholder="Token contract (empty = native coin)">
+        <input id="txAmt" placeholder="数量" data-en-placeholder="Amount">
+        <div class="row"><button id="doSend" class="btn" data-en="Sign &amp; send">签名并发送</button></div>
       </div>
     </div>
     <div class="card">
-      <h3>迁移进度</h3>
-      <ol class="steps"><li data-m="ECDSA_ONLY">仅 ECDSA</li><li data-m="HYBRID">混合</li><li data-m="PQ_ONLY">仅后量子</li></ol>
+      <h3 data-en="Migration progress">迁移进度</h3>
+      <ol class="steps"><li data-m="ECDSA_ONLY" data-en="ECDSA only">仅 ECDSA</li><li data-m="HYBRID" data-en="Hybrid">混合</li><li data-m="PQ_ONLY" data-en="PQ only">仅后量子</li></ol>
       <div class="row" id="modeBtns"></div>
       <p id="modeHint" class="mute"></p>
     </div>
     <div class="card">
-      <h3>操作记录</h3>
+      <h3 data-en="Activity log">操作记录</h3>
       <div id="log" class="mono"></div>
     </div>
   </section>
 </main>
 
 <dialog id="confirm">
-  <h3 id="cfTitle">确认签名</h3>
+  <h3 id="cfTitle" data-en="Confirm signature">确认签名</h3>
   <div id="cfBody"></div>
-  <p class="warn">后量子密钥是一次性的：签名后只能广播这一笔，无法撤回改签。</p>
-  <div class="row"><button id="cfOk" class="btn">签名</button><button id="cfNo" class="btn ghost">取消</button></div>
+  <p class="warn" data-en="Post-quantum keys are one-time: after signing you can only broadcast this tx and can't re-sign it.">后量子密钥是一次性的：签名后只能广播这一笔，无法撤回改签。</p>
+  <div class="row"><button id="cfOk" class="btn" data-en="Sign">签名</button><button id="cfNo" class="btn ghost" data-en="Cancel">取消</button></div>
 </dialog>
 <div id="toast" class="hidden"></div>
 
+<script src="i18n.js"></script>
+<script src="matrix.js"></script>
 <script src="vendor/ethers-6.13.4.umd.min.js"></script>
 <script src="lamport.js"></script>
 <script src="vault.js"></script>

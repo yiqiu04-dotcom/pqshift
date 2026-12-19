@@ -33,14 +33,27 @@ th { color: #8b97ab; font-weight: 600 } td { color: #d3dbe8 } tr.us td { color: 
   </div>
 </section>
 <section class="s">
-  <div class="k">Why now</div><h2>BNB Chain is adding native post-quantum verification</h2>
+  <div class="k">Why now</div><h2>BSC's Hooke hard fork ships post-quantum verification</h2>
   <div class="g g3">
-    <div class="c"><div class="big">0x71</div><h3>ML-DSA-65</h3><p>NIST FIPS 204 precompile proposed in BEP-736. ~9,000 gas per verification.</p></div>
-    <div class="c"><div class="big">0x72</div><h3>SLH-DSA-128s</h3><p>NIST FIPS 205, hash-based. ~30,000 gas per verification.</p></div>
-    <div class="c"><div class="big">Hooke</div><h3>Testnet hard fork</h3><p>BEP-736 targets the Hooke testnet fork. The BEP-713 roadmap names ERC-4337 smart accounts as the adoption path.</p></div>
+    <div class="c"><div class="big">Dec 21</div><h3>Testnet activation</h3><p>Hooke activates BEP-736 on BSC Chapel at 06:30 UTC, 2026-12-21. Mainnet targeted for mid-to-late January 2027.</p></div>
+    <div class="c"><div class="big">0x71</div><h3>ML-DSA-65</h3><p>NIST FIPS 204, lattice-based. 9,000 gas per verification.</p></div>
+    <div class="c"><div class="big">0x72</div><h3>SLH-DSA-128s</h3><p>NIST FIPS 205, hash-based. 30,000 gas per verification.</p></div>
   </div>
-  <p style="margin-top:30px">The protocol layer is arriving. <span class="y">The wallet and vault layer that uses it is still empty.</span> PQShift builds that layer.</p>
-  <p style="font-size:15px;color:#6f7b90;margin-top:14px">BEP-736 status: Draft. Mainnet date not announced.</p>
+  <p style="margin-top:30px">Hooke only adds verifiers: existing EOAs stay on ECDSA and balances are not protected automatically. <span class="y">The vault layer that moves funds is still empty.</span> PQShift builds that layer.</p>
+  <p style="font-size:15px;color:#6f7b90;margin-top:14px">Source: docs.bnbchain.org/announce/hooke-bsc · BSC-Geth v1.8.3 / BSC-Reth v1.0.1</p>
+</section>
+<section class="s">
+  <div class="k">Technical fit</div><h2>HybridVault is built to BNB's Phase 0 integration spec</h2>
+  <table>
+    <tr><th>BEP-736 requirement</th><th>HybridVault</th></tr>
+    <tr><td>Input = publicKey ‖ 32-byte message ‖ signature, exact lengths</td><td>abi.encodePacked(pk, digest, sig); 1,952/3,309 B and 32/7,856 B checked first</td></tr>
+    <tr><td>Valid only if 32-byte return equals 1</td><td>ok &amp;&amp; ret.length == 32 &amp;&amp; ret == 1; empty return rejected</td></tr>
+    <tr><td>Caller must not choose the key or verifier</td><td>Vault stores the algorithm and keccak256(publicKey)</td></tr>
+    <tr><td>Bind message to chain, account, nonce</td><td>Digest binds domain tag, chainid, vault address, call, gas, nonce</td></tr>
+    <tr><td>Empty output before activation</td><td>pqcAvailable() probes 0x71/0x72; Lamport fallback until Hooke is live</td></tr>
+    <tr><td>An ECDSA key that can replace the owner still controls it</td><td>PQ_ONLY sets the ECDSA signer to zero; no ECDSA path remains</td></tr>
+  </table>
+  <p style="margin-top:24px">Same contract before and after the fork. <span class="y">Ready to deploy on Chapel on day one.</span></p>
 </section>
 <section class="s">
   <div class="k">Product</div><h2>Scan, then migrate</h2>
@@ -63,7 +76,7 @@ th { color: #8b97ab; font-weight: 600 } td { color: #d3dbe8 } tr.us td { color: 
   <div class="g g3">
     <div class="c"><div class="big">~238k</div><p>gas per hybrid withdrawal with ML-DSA-65 (simulated BEP-736 precompile)</p></div>
     <div class="c"><div class="big">~680k</div><p>gas per hybrid withdrawal with the Lamport fallback (16 KB signature)</p></div>
-    <div class="c"><div class="big">72</div><p>automated tests: contract, SDK, devnet and browser end-to-end</p></div>
+    <div class="c"><div class="big">81</div><p>automated tests: contract, SDK, devnet and browser end-to-end</p></div>
   </div>
   <ul style="margin-top:26px"><li>Web app deploys the vault to BSC testnet or mainnet through MetaMask; all tests run on a local devnet</li><li>Open source: <span class="y">github.com/yiqiu04-dotcom/pqshift</span></li><li>Not yet: external users, revenue, security audit</li></ul>
 </section>
@@ -83,7 +96,7 @@ th { color: #8b97ab; font-weight: 600 } td { color: #d3dbe8 } tr.us td { color: 
   <div class="k">Business model & roadmap</div><h2>Free scanner, paid migration</h2>
   <div class="g g2">
     <div class="c"><h3>Revenue (planned, not yet live)</h3><ul><li>Vault deployment fee per account</li><li>SDK licence for wallets and dApps on BNB Chain</li><li>Treasury migration service for projects and DAOs</li><li>Later: cryptographic inventory (CBOM) for exchanges</li></ul></div>
-    <div class="c"><h3>Next 6 months</h3><ul><li>Deploy on Hooke testnet the week it launches; publish real gas numbers</li><li>ERC-4337 smart account so users need no gas or new habits</li><li>SPHINCS+ recovery key; third-party audit</li><li>First 3 BNB Chain project treasuries migrated</li></ul></div>
+    <div class="c"><h3>Next 6 months</h3><ul><li>Deploy on Hooke testnet on Dec 21, 2026; publish real gas numbers</li><li>Mainnet launch when Hooke ships there (target: Jan 2027)</li><li>ERC-4337 smart account so users need no gas or new habits</li><li>SPHINCS+ recovery key; third-party audit</li><li>First 3 BNB Chain project treasuries migrated</li></ul></div>
   </div>
 </section>
 <section class="s">

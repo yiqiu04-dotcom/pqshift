@@ -2,195 +2,165 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>PQShift Demo · 后量子迁移</title>
+<title>PQShift · 后量子迁移协议</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-  :root { --bg:#0b0f17; --card:#131a26; --line:#223047; --fg:#e6edf6; --mute:#8a9bb3;
-          --acc:#f0b90b; --ok:#2ecc71; --bad:#ff5c5c; --mid:#ffa53b; }
-  * { box-sizing:border-box }
-  body { margin:0; font:14px/1.6 -apple-system,"PingFang SC",sans-serif; background:var(--bg); color:var(--fg) }
-  header { padding:28px 40px 12px } h1 { margin:0; font-size:24px } h1 b { color:var(--acc) }
-  header p { color:var(--mute); margin:6px 0 0 }
-  nav { display:flex; gap:8px; padding:0 40px; border-bottom:1px solid var(--line) }
-  nav button { background:none; border:0; color:var(--mute); padding:12px 16px; cursor:pointer; font-size:15px; border-bottom:2px solid transparent }
-  nav button.on { color:var(--fg); border-color:var(--acc) }
-  main { padding:24px 40px; max-width:1200px } section { display:none } section.on { display:block }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px }
-  textarea, select { width:100%; background:#0e141f; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:10px; font-family:ui-monospace,monospace }
-  .row { display:flex; gap:12px; align-items:center; margin-top:12px }
-  .row select { width:180px }
-  .btn { background:var(--acc); color:#111; border:0; padding:10px 20px; border-radius:6px; font-weight:600; cursor:pointer }
-  .btn:disabled { opacity:.5; cursor:wait }
-  .stats { display:grid; grid-template-columns:repeat(5,1fr); gap:12px }
-  .stat { background:#0e141f; border-radius:8px; padding:12px; text-align:center }
-  .stat b { display:block; font-size:24px }
-  table { width:100%; border-collapse:collapse } td, th { padding:9px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top }
-  th { color:var(--mute); font-weight:500 } .mono { font-family:ui-monospace,monospace; font-size:12px }
-  .pk { background:rgba(239,68,68,.06); word-break:break-all } .pk div { margin:6px 0 }
-  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600 }
-  .critical { background:#ff5c5c33; color:var(--bad) } .high { background:#ffa53b33; color:var(--mid) }
-  .medium { background:#f0b90b33; color:var(--acc) } .low { background:#2ecc7133; color:var(--ok) }
-  .info { background:#8a9bb333; color:var(--mute) }
-  .sub td { color:var(--mute); padding-left:28px; font-size:13px }
-  .steps { display:grid; gap:10px }
-  .step { display:grid; grid-template-columns:36px 1fr 140px 120px; gap:12px; align-items:center; background:#0e141f; border-left:3px solid var(--line); border-radius:6px; padding:10px 14px }
-  .step.pass { border-color:var(--ok) } .step.block { border-color:var(--bad) }
-  .step .n { color:var(--mute); font-weight:600 } .res { font-weight:600 }
-  .mode { font-family:ui-monospace,monospace; font-size:12px; text-align:center; padding:3px; border-radius:4px; background:#223047 }
-  .pipe { display:flex; gap:8px; margin-bottom:16px } .pipe div { flex:1; padding:12px; border-radius:8px; background:#0e141f; text-align:center; color:var(--mute) }
-  .pipe div.on { background:#f0b90b22; color:var(--acc); font-weight:600 }
-  .err { color:var(--bad) } .note { color:var(--mute); font-size:13px }
-</style>
+<meta name="description" content="PQShift：扫描链上公钥暴露风险，把金库平滑迁移到后量子签名，地址和资金不变。">
+<meta name="i18n" data-title-en="PQShift · Post-Quantum Migration Protocol">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
-<header>
-  <h1><b>PQShift</b> 后量子迁移 Demo</h1>
-  <p>先查清哪些密钥的公钥已经暴露，再把金库平滑迁移到后量子签名，迁移期间地址和资金都不变。</p>
-</header>
-<nav>
-  <button class="on" data-tab="scan">① 公钥暴露扫描</button>
-  <button data-tab="migrate">② 金库迁移演示</button>
-  <button data-tab="recover">③ 公钥还原</button>
-</nav>
-<main>
-<section id="scan" class="on">
-  <div class="card">
-    <div>输入要扫描的地址（每行一个，最多 20 个；支持 EOA、EIP-7702 账户、Safe 多签）。已暴露的地址会自动从链上签名还原公钥；BSC 等链可在地址后空格加一笔该地址发出的交易哈希</div>
-    <textarea id="addrs" rows="5" style="margin-top:8px">0x8894E0a0c962CB723c1976a4421c95949bE2D4E3
+<header class="nav"><div class="wrap">
+  <a class="logo" href="#top"><i></i>PQ<b>Shift</b></a>
+  <nav><a href="#why">threat</a><a href="#how">protocol</a><a href="#hooke">hooke</a><a href="#scan">scanner</a><a href="#keys">keygen</a><a href="#vault">vault</a></nav>
+  <button class="btn ghost sm lang-toggle" type="button">EN / 中</button>
+  <a class="btn ghost sm" href="app.html">launch_app →</a>
+</div></header>
+
+<main id="top">
+<div class="wrap hero">
+  <div>
+    <a class="chip" href="#hooke"><span class="dot"></span><span data-en="BSC Hooke hard fork · BEP-736 ready · testnet 2026-12-21">BSC Hooke 硬分叉 · BEP-736 就绪 · 测试网 2026-12-21</span></a>
+    <h1 data-en-html="Move on-chain assets<br>to <em>post-quantum signatures</em>">把链上资产<br>迁移到<em>后量子签名</em></h1>
+    <p class="lead" data-en="Every address that has ever sent a transaction has its public key permanently on-chain. PQShift finds those exposed keys, then upgrades your vault from ECDSA to NIST post-quantum signatures. The address and funds never change.">任何发出过交易的地址，公钥都已永久公开在链上。PQShift 先找出这些暴露的密钥，再把金库从 ECDSA 平滑升级到 NIST 后量子签名，地址和资金全程不变。</p>
+    <div class="ctas">
+      <a class="btn" href="#scan">$ scan --address</a>
+      <a class="btn ghost" href="#keys">$ keygen --pq</a>
+    </div>
+    <div class="specs">
+      <div><b>3</b>stage migration</div>
+      <div><b>~238k</b>gas / hybrid tx</div>
+      <div><b>0</b>address change</div>
+    </div>
+  </div>
+  <div class="term">
+    <div class="term-bar"><i></i><i></i><i></i><span>pqshift — zsh</span></div>
+    <pre id="heroTerm"></pre>
+  </div>
+</div>
+
+<section class="block" id="why"><div class="wrap">
+  <div class="eyebrow">threat model</div>
+  <h2 data-en="Why migrate now">为什么现在就要迁移</h2>
+  <p class="sub" data-en-html="An EVM address is a hash of the public key and is safe on its own. Once the address signs a transaction, anyone can recover the full public key from <code>v, r, s</code>. Shor's algorithm on a quantum computer can derive the private key from it.">EVM 地址是公钥的哈希，本身安全；但地址一旦签名发出交易，任何人都能从 <code>v, r, s</code> 还原完整公钥。量子计算机上的 Shor 算法能从公钥解出私钥。</p>
+  <div class="cards">
+    <div class="card"><span class="idx">01</span><h3><span class="ic">ecrecover</span></h3><p data-en="Every transaction signature carries enough data for anyone to recover the sender's secp256k1 public key. This is how the EVM works and cannot be undone.">每笔交易的签名都携带足够信息，链上任何人都能还原出发送者的 secp256k1 公钥。这是 EVM 的设计，无法撤回。</p></div>
+    <div class="card"><span class="idx">02</span><h3><span class="ic">Shor(ECDLP)</span></h3><p data-en-html="Solving the elliptic-curve discrete log takes about 2<sup>128</sup> operations classically. A large enough quantum computer needs only polynomial time.">经典计算机求解椭圆曲线离散对数需要约 2<sup>128</sup> 次运算；足够大的量子计算机只需多项式时间。</p></div>
+    <div class="card"><span class="idx">03</span><h3><span class="ic">harvest now</span></h3><p data-en="Chain data is permanent. Attackers can collect every exposed public key today and break them in bulk once quantum hardware matures.">链上数据永久保存。攻击者今天就能收集所有已暴露公钥，等量子硬件成熟后再批量破解。</p></div>
+  </div>
+</div></section>
+
+<section class="block" id="how"><div class="wrap">
+  <div class="eyebrow">protocol</div>
+  <h2 data-en="Three-stage hybrid vault migration">三阶段混合金库迁移</h2>
+  <p class="sub" data-en-html="The <code>HybridVault</code> contract holds assets at a fixed address and upgrades its signing rules in stages. With the BEP-736 precompile it verifies ML-DSA-65 (<code>0x71</code>) or SLH-DSA (<code>0x72</code>); without it, it falls back to Lamport one-time signatures that rely only on keccak256."><code>HybridVault</code> 合约把资产托管在固定地址。签名规则按阶段升级：链上有 BEP-736 预编译时用 ML-DSA-65（<code>0x71</code>）或 SLH-DSA（<code>0x72</code>）验签，没有时回退到只依赖 keccak256 的 Lamport 一次性签名。</p>
+  <div class="flow">
+    <div class="st"><code>STAGE_1</code><b>ECDSA_ONLY</b><p data-en="Same as a normal wallet. Register the post-quantum key hash and move assets into the vault.">与普通钱包一致。登记后量子公钥哈希，资产先放进金库。</p></div>
+    <div class="ar">──▶</div>
+    <div class="st on"><code>STAGE_2</code><b>HYBRID</b><p data-en="Every transaction needs both ECDSA and a post-quantum signature. If either breaks, assets stay safe.">每笔交易同时需要 ECDSA 和后量子签名。任一被攻破，资产仍然安全。</p></div>
+    <div class="ar">──▶</div>
+    <div class="st"><code>STAGE_3</code><b>PQ_ONLY</b><p data-en="The ECDSA path is closed and only post-quantum signatures count. A quantum-cracked private key can no longer move funds.">关闭 ECDSA 路径，只认后量子签名。即使私钥被量子破解也无法动用。</p></div>
+  </div>
+</div></section>
+
+<section class="block" id="hooke"><div class="wrap">
+  <div class="eyebrow">bsc hooke · bep-736</div>
+  <h2 data-en="BSC goes post-quantum: the Hooke hard fork">BSC 原生支持后量子：Hooke 硬分叉</h2>
+  <p class="sub" data-en-html="BNB Chain's Hooke hard fork ships BEP-736: two precompiles that let any contract verify NIST post-quantum signatures. Chapel testnet activates on <b>2026-12-21 06:30 UTC</b> (Dec 21, 14:30 Beijing time); mainnet is targeted for mid-to-late January 2027. Hooke only provides the verifiers. Existing EOAs stay on ECDSA and balances are not protected automatically. PQShift is the vault layer that moves them.">BNB Chain 的 Hooke 硬分叉上线 BEP-736：两个预编译合约，让任何合约都能验证 NIST 后量子签名。Chapel 测试网在 <b>2026-12-21 06:30 UTC</b>（北京时间 12 月 21 日 14:30）激活，主网计划 2027 年 1 月中下旬。Hooke 只提供验签能力，现有 EOA 仍用 ECDSA，余额不会自动受保护。PQShift 做的就是把资产迁过去的金库层。</p>
+  <div class="cards">
+    <div class="card"><span class="idx">0x71</span><h3><span class="ic">ML-DSA-65</span></h3><p data-en="FIPS 204, lattice-based. 9,000 gas per verification. PQShift's default native scheme: 1,952 B public key, 3,309 B signature.">FIPS 204，格密码。每次验签 9,000 gas。PQShift 默认的原生算法：公钥 1,952 字节，签名 3,309 字节。</p></div>
+    <div class="card"><span class="idx">0x72</span><h3><span class="ic">SLH-DSA-128s</span></h3><p data-en="FIPS 205, stateless hash-based. 30,000 gas per verification. A second security assumption: 32 B public key, 7,856 B signature.">FIPS 205，无状态哈希签名。每次验签 30,000 gas。另一种安全假设：公钥 32 字节，签名 7,856 字节。</p></div>
+    <div class="card"><span class="idx">fallback</span><h3><span class="ic">Lamport OTS</span></h3><p data-en="Before Hooke, or on any EVM chain without BEP-736, the same vault falls back to keccak256-only one-time signatures.">Hooke 激活前，或在没有 BEP-736 的 EVM 链上，同一个金库回退到只依赖 keccak256 的一次性签名。</p></div>
+  </div>
+  <div class="kv" style="margin-top:20px">
+    <div class="h" data-en="How HybridVault matches the BEP-736 integration spec">HybridVault 与 BEP-736 官方集成规范的对应关系</div>
+    <div class="k" data-en="precompile input">预编译输入</div><div class="v w2" data-en="abi.encodePacked(pk, msg32, sig), exact lengths checked first">abi.encodePacked(pk, msg32, sig)，先校验精确长度</div>
+    <div class="k" data-en="return check">返回值判定</div><div class="v w2" data-en="valid only if ok && 32-byte output == 1; empty output is rejected">只有 ok 且 32 字节返回值等于 1 才通过，空返回直接拒绝</div>
+    <div class="k" data-en="key binding">密钥绑定</div><div class="v w2" data-en="vault stores keccak256(pk) and the algorithm; the caller cannot choose either">金库存 keccak256(公钥) 和算法，调用方不能自选</div>
+    <div class="k" data-en="replay binding">防重放</div><div class="v w2" data-en="digest binds domain tag, chainid, vault address, call, gas and nonce">摘要绑定域标签、chainid、金库地址、调用内容、gas 和 nonce</div>
+    <div class="k" data-en="activation probe">激活探测</div><div class="v w2" data-en="pqcAvailable() sends empty input: 32-byte zero = live, empty = not yet, so the vault cannot switch to a scheme the chain lacks">pqcAvailable() 发空输入：返回 32 字节 0 表示已激活，空返回表示未激活，金库不会切换到链上没有的算法</div>
+    <div class="k" data-en="ECDSA shut-off">关闭 ECDSA</div><div class="v w2" data-en="PQ_ONLY disables the ECDSA path, so a quantum-cracked key cannot replace the owner (the gap BNB's docs warn about)">PQ_ONLY 阶段关闭 ECDSA 路径，被量子破解的私钥也无法替换所有者（BNB 文档特别提醒的风险点）</div>
+  </div>
+</div></section>
+
+<section class="block" id="scan"><div class="wrap">
+  <div class="eyebrow">01 · exposure scanner</div>
+  <h2 data-en="Address quantum-risk scanner">地址量子风险扫描</h2>
+  <p class="sub" data-en="Reads live mainnet data to check whether EOAs, EIP-7702 accounts and Safe multisigs have exposed public keys, and rates risk by balance. For exposed addresses the public key is recovered straight from on-chain signatures.">读取主网实时数据，判断 EOA、EIP-7702 账户和 Safe 多签的公钥是否已暴露，并按余额评估风险。已暴露的地址会直接从链上签名还原出公钥。</p>
+  <div class="panel">
+    <div class="panel-head"><b>pqshift scan</b><span data-en="one address per line, up to 20; optionally add a space and a tx hash">每行一个地址，最多 20 个；可在地址后加空格和交易哈希</span><span class="sp"></span><select id="chain"></select></div>
+    <div class="panel-body">
+      <textarea id="addrs" rows="4" spellcheck="false">0x8894E0a0c962CB723c1976a4421c95949bE2D4E3
 0x000000000000000000000000000000000000dEaD
 0x10ED43C718714eb63d5aA57B78B54704E256024E</textarea>
-    <div class="row">
-      <select id="chain"></select>
-      <button class="btn" id="scanBtn">开始扫描</button>
-      <span id="scanMsg" class="note"></span>
+      <div class="ctl"><button class="btn" id="scanBtn">▶ run scan</button><span class="msg" id="scanMsg"></span></div>
+      <div class="out" id="scanOut"></div>
     </div>
   </div>
-  <div id="scanOut"></div>
-</section>
-<section id="recover">
-  <div class="card">
-    <div>地址只是公钥的哈希；地址发出过交易后，任何人都能从交易签名算出完整公钥。在这里亲眼验证。</div>
-    <input id="recAddr" class="mono" placeholder="地址 0x…（可选）" style="width:100%;margin-top:10px">
-    <input id="recTx" class="mono" placeholder="交易哈希 0x…（可选；只填地址会自动查找该地址的第一笔交易，约 10–20 秒）" style="width:100%;margin-top:8px">
-    <div class="row">
-      <select id="recChain"></select>
-      <button class="btn" id="recBtn">还原公钥</button>
-      <span id="recMsg" class="note"></span>
+</div></section>
+
+<section class="block" id="keys"><div class="wrap">
+  <div class="eyebrow">02 · key lab</div>
+  <h2 data-en="Public-key recovery & post-quantum keygen">公钥还原与后量子密钥生成</h2>
+  <p class="sub" data-en="Verify three things yourself: how an on-chain transaction leaks its public key, how an ECDSA public key maps to an address, and how a post-quantum key pair is generated, used to sign, and verified.">亲手验证三件事：链上交易如何泄露公钥；ECDSA 公钥与地址的关系；后量子密钥对的生成、签名和验签。</p>
+  <div class="tabs" id="keyTabs">
+    <button class="on" data-k="kRecover">recover_pubkey</button>
+    <button data-k="kEcdsa">ecdsa_keygen</button>
+    <button data-k="kPq">pq_keygen</button>
+  </div>
+  <div class="panel" id="kRecover">
+    <div class="panel-head"><b>ecrecover</b><span data-en="recover the sender's public key from an on-chain tx signature">从链上交易签名还原发送者公钥</span><span class="sp"></span><select id="recChain"></select></div>
+    <div class="panel-body">
+      <input id="recAddr" placeholder="地址 0x…（只填地址会自动查找它发出的第一笔交易，约 10–20 秒）" data-en-placeholder="address 0x… (address only: finds its first sent tx, ~10–20 s)" spellcheck="false">
+      <input id="recTx" placeholder="交易哈希 0x…（可选）" data-en-placeholder="tx hash 0x… (optional)" spellcheck="false" style="margin-top:8px">
+      <div class="ctl"><button class="btn" id="recBtn">▶ recover</button><span class="msg" id="recMsg"></span></div>
+      <div class="out" id="recOut"></div>
     </div>
   </div>
-  <div id="recOut"></div>
-</section>
-<section id="migrate">
-  <div class="card">
-    <p style="margin-top:0">在本地 EVM 上部署一个 100 ETH 的 <span class="mono">HybridVault</span> 金库，按 PQShift 方案走完：
-      仅 ECDSA → 混合双签 → 回退演练 → 仅后量子。后量子签名用基于哈希的 Lamport 一次性签名，每笔交易自动轮换密钥。</p>
-    <div class="pipe"><div id="p0">ECDSA_ONLY<br>仅 ECDSA</div><div id="p1">HYBRID<br>ECDSA + 后量子</div><div id="p2">PQ_ONLY<br>仅后量子</div></div>
-    <button class="btn" id="migBtn">运行迁移演示</button> <span id="migMsg" class="note"></span>
+  <div class="panel hidden" id="kEcdsa">
+    <div class="panel-head"><b>secp256k1</b><span data-en="generated locally in your browser, nothing is uploaded">在浏览器本地生成，不上传任何数据</span></div>
+    <div class="panel-body">
+      <input id="ecMsg" value="hello PQShift" spellcheck="false">
+      <div class="ctl"><button class="btn" id="ecBtn">▶ generate &amp; sign</button><span class="msg" data-en="random private key → derive public key & address → sign → recover public key from the signature alone">生成随机私钥 → 推导公钥和地址 → 签名 → 仅凭签名还原公钥</span></div>
+      <div class="out" id="ecOut"></div>
+    </div>
   </div>
-  <div id="migOut"></div>
-</section>
+  <div class="panel hidden" id="kPq">
+    <div class="panel-head"><b>post-quantum</b><span data-en="derive keys from a random seed, sign and verify locally (demo only, not for real assets)">随机种子派生密钥，签名并本地验签（仅演示，勿用于真实资产）</span><span class="sp"></span>
+      <select id="pqAlg"><option value="mldsa65">ML-DSA-65 · FIPS 204</option><option value="slhdsa128s">SLH-DSA-128s · FIPS 205</option><option value="lamport">Lamport OTS · keccak256</option></select></div>
+    <div class="panel-body">
+      <input id="pqMsg" value="transfer 1 BNB to 0xA11CE" spellcheck="false">
+      <div class="ctl"><button class="btn" id="pqBtn">▶ keygen &amp; sign</button><span class="msg" id="pqStatus" data-en="SLH-DSA signing is slow, about 5 s">SLH-DSA 签名较慢，约 5 秒</span></div>
+      <div class="out" id="pqOut"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="block" id="vault"><div class="wrap">
+  <div class="eyebrow">03 · vault sandbox</div>
+  <h2 data-en="Vault migration sandbox">金库迁移沙盒</h2>
+  <p class="sub" data-en-html="Deploys a 100 ETH <code>HybridVault</code> on a local EVM and runs ECDSA only → hybrid dual-sig → rollback drill → PQ only, checking that every step allows or rejects exactly what it should.">在本地 EVM 部署一个 100 ETH 的 <code>HybridVault</code>，自动走完 仅 ECDSA → 混合双签 → 回退演练 → 仅后量子，并验证每一步该放行的放行、该拒绝的拒绝。</p>
+  <div class="panel">
+    <div class="panel-head"><b>pqshift migrate --devnet</b><span class="sp"></span>
+      <span id="p0">ECDSA_ONLY</span><span>→</span><span id="p1">HYBRID</span><span>→</span><span id="p2">PQ_ONLY</span></div>
+    <div class="panel-body">
+      <div class="ctl" style="margin-top:0"><button class="btn" id="migBtn">▶ run migration</button><span class="msg" id="migMsg"></span>
+        <span class="sp" style="flex:1"></span><a class="btn ghost sm" href="app.html" data-en="connect wallet to BSC →">连接钱包到 BSC →</a></div>
+      <div class="out" id="migOut"></div>
+    </div>
+  </div>
+</div></section>
 </main>
-<script>
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const RISK = {critical:"严重", high:"高", medium:"中", low:"低", info:"信息"};
-const KIND = {eoa:"EOA", eip7702:"EIP-7702", safe:"Safe 多签", contract:"合约"};
-const ERR = {BadEcdsaSignature:"ECDSA 签名无效", BadPqSignature:"缺少有效的后量子签名"};
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button, section").forEach(x => x.classList.remove("on"));
-  b.classList.add("on"); $("#" + b.dataset.tab).classList.add("on");
-});
-async function api(path, body) {
-  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"Content-Type": "application/json"},
-                               body: body ? JSON.stringify(body) : undefined});
-  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
-}
-api("/api/chains").then(c => $("#chain").innerHTML = $("#recChain").innerHTML =
-  Object.entries(c).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join(""));
 
-const tag = r => `<span class="tag ${esc(r)}">${RISK[r] || esc(r)}</span>`;
-function row(f, sub) {
-  return `<tr class="${sub ? "sub" : ""}"><td class="mono">${sub ? "└ " : ""}${esc(f.address)}</td>
-    <td>${KIND[f.kind] || esc(f.kind)}${f.safe_version ? " v" + esc(f.safe_version) : ""}</td>
-    <td>${tag(f.risk)}</td><td>${f.kind === "safe" ? `${f.exposed_owners}/${f.owners.length}（门限 ${f.threshold}）` : f.nonce}</td>
-    <td>${f.balance.toFixed(4)}</td><td>${esc(f.reason)}</td></tr>${pubkeyRow(f)}`;
-}
-function pubkeyRow(f) {
-  if (f.pubkey) {
-    const p = f.pubkey;
-    return `<tr class="sub"><td colspan="6" class="pk"><b>已从链上签名还原出公钥</b>（交易 <span class="mono">${esc(p.tx_hash)}</span>，类型 ${p.tx_type}）
-      <div class="mono">X = ${esc(p.x)}<br>Y = ${esc(p.y)}<br>压缩公钥 = ${esc(p.public_key_compressed)}</div>
-      <span class="note">keccak256(公钥) 后 20 字节 = ${esc(p.sender)} ✅ 与地址一致。量子计算机可据此用 Shor 算法求出私钥。</span>
-      <button onclick="navigator.clipboard.writeText('${esc(p.public_key)}')">复制公钥</button></td></tr>`;
-  }
-  if (f.exposed && f.pubkey_error)
-    return `<tr class="sub"><td colspan="6" class="note">公钥未还原：${esc(f.pubkey_error)}</td></tr>`;
-  return "";
-}
-$("#scanBtn").onclick = async () => {
-  const addresses = $("#addrs").value.split("\n").map(s => s.trim()).filter(Boolean);
-  $("#scanBtn").disabled = true; $("#scanMsg").textContent = "正在读取链上数据…"; $("#scanOut").innerHTML = "";
-  try {
-    const d = await api("/api/scan", {chain: $("#chain").value, addresses});
-    const s = d.summary.by_risk;
-    $("#scanOut").innerHTML = `<div class="card"><div class="stats">${Object.keys(RISK).map(k =>
-      `<div class="stat"><b class="${k}" style="background:none">${s[k]}</b>${RISK[k]}风险</div>`).join("")}</div>
-      <p class="note">${esc(d.chain)}：共 ${d.summary.total} 个地址，${d.summary.exposed} 个已暴露。</p></div>
-      <div class="card"><table><tr><th>地址</th><th>类型</th><th>风险</th><th>交易数 / 暴露签名人</th><th>余额</th><th>说明</th></tr>
-      ${d.findings.map(f => row(f) + (f.owners || []).map(o => row(o, true)).join("")).join("")}</table></div>`;
-    $("#scanMsg").textContent = "";
-  } catch (e) { $("#scanMsg").innerHTML = `<span class="err">扫描失败：${esc(e.message)}</span>`; }
-  $("#scanBtn").disabled = false;
-};
+<footer><div class="wrap">
+  <span>PQShift © 2026 · post-quantum migration for BNB Chain &amp; EVM</span>
+  <span data-en="Contracts unaudited · before Hooke activates, tests use a local BEP-736 precompile simulation">合约未经审计 · Hooke 激活前，测试使用本地模拟的 BEP-736 预编译</span>
+</div></footer>
 
-const MODE_IDX = {ECDSA_ONLY: 0, HYBRID: 1, PQ_ONLY: 2};
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const TX_TYPE = {0: "Legacy", 1: "EIP-2930", 2: "EIP-1559", 3: "EIP-4844", 4: "EIP-7702"};
-const kv = (k, v, copy) => `<tr><th style="width:150px">${k}</th><td class="mono" style="word-break:break-all">${esc(v)}
-  ${copy ? `<button class="cp" data-v="${esc(v)}">复制</button>` : ""}</td></tr>`;
-$("#recBtn").onclick = async () => {
-  const address = $("#recAddr").value.trim(), tx = $("#recTx").value.trim();
-  if (!address && !tx) { $("#recMsg").innerHTML = `<span class="err">请填写地址或交易哈希</span>`; return; }
-  $("#recBtn").disabled = true; $("#recMsg").textContent = "正在读取交易并还原…"; $("#recOut").innerHTML = "";
-  try {
-    const p = await api("/api/recover", {chain: $("#recChain").value, address, tx});
-    $("#recOut").innerHTML = `<div class="card"><table>
-      <tr><th colspan="2">① 链上交易（${esc(p.chain)}，区块 ${esc(p.block)}，${TX_TYPE[p.tx_type] || p.tx_type}）</th></tr>
-      ${kv("交易哈希", p.tx_hash)}${kv("被签名的哈希", p.signing_hash)}
-      ${kv("签名 v", p.v)}${kv("签名 r", p.r)}${kv("签名 s", p.s)}
-      <tr><th colspan="2">② ecrecover 还原出的公钥点</th></tr>
-      ${kv("X", p.x)}${kv("Y", p.y)}${kv("未压缩公钥", p.public_key, 1)}${kv("压缩公钥", p.public_key_compressed, 1)}
-      <tr><th colspan="2">③ 校验</th></tr>
-      ${kv("keccak256(公钥)[12:]", p.sender)}</table>
-      <p class="critical" style="background:none">✅ 与发送方地址一致。这个公钥已永久公开在链上，量子计算机可用 Shor 算法从它求出私钥。</p></div>`;
-    $("#recMsg").textContent = "";
-  } catch (e) { $("#recMsg").innerHTML = `<span class="err">还原失败：${esc(e.message)}</span>`; }
-  $("#recBtn").disabled = false;
-};
-document.addEventListener("click", e => { if (e.target.classList.contains("cp")) {
-  navigator.clipboard.writeText(e.target.dataset.v); e.target.textContent = "已复制"; } });
-$("#migBtn").onclick = async () => {
-  $("#migBtn").disabled = true; $("#migMsg").textContent = "正在编译合约并部署到本地链…"; $("#migOut").innerHTML = "";
-  try {
-    const {steps} = await api("/api/migrate", {});
-    $("#migMsg").textContent = "";
-    const box = document.createElement("div"); box.className = "card steps"; $("#migOut").append(box);
-    for (const s of steps) {
-      const st = s.state, el = document.createElement("div");
-      el.className = "step " + (s.ok ? "pass" : "block");
-      const res = s.ok ? `✅ 成功 · gas ${Number(s.detail).toLocaleString()}` : `⛔ 被拒：${ERR[s.detail] || esc(s.detail)}`;
-      el.innerHTML = `<div class="n">${s.step}</div><div>${esc(s.desc)}<div class="note res">${res}${s.as_expected ? "" : " ⚠️ 与预期不符"}</div></div>
-        <div class="mode">${esc(st.mode)}</div><div class="note">余额 ${st.balance} ETH<br>nonce ${st.nonce}</div>`;
-      box.append(el);
-      [0, 1, 2].forEach(i => $("#p" + i).classList.toggle("on", i === MODE_IDX[st.mode]));
-      await sleep(450);
-    }
-    const allOk = steps.every(s => s.as_expected);
-    box.insertAdjacentHTML("afterend", `<div class="card note">${allOk ? "全部 " + steps.length + " 步结果与预期一致。" : "有步骤与预期不符，请检查。"}
-      金库地址 <span class="mono">${esc(steps.at(-1).state.vault)}</span> 全程未变。混合模式下单笔约 68 万 gas，主要来自 Lamport 签名的 16KB calldata；生产版改用 SLH-DSA / ML-DSA 验证器后再做优化。</div>`);
-  } catch (e) { $("#migMsg").innerHTML = `<span class="err">运行失败：${esc(e.message)}</span>`; }
-  $("#migBtn").disabled = false;
-};
-</script>
+<script src="i18n.js"></script>
+<script src="matrix.js"></script>
+<script src="vendor/ethers-6.13.4.umd.min.js"></script>
+<script src="site.js"></script>
+<script src="keys.js"></script>
 </body>
 </html>

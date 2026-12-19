@@ -11,9 +11,23 @@ from pqshift.scanner import Scanner, CHAINS, summarize  # noqa: E402
 from pqshift.pubkey import RecoveryError, recover_for_address, recover_from_tx  # noqa: E402
 from web3.exceptions import TransactionNotFound  # noqa: E402
 from pqshift.migration import MigrationDemo  # noqa: E402
+from pqshift.keygen import keygen  # noqa: E402
 
-STATIC = Path(__file__).parent / "web" / "index.html"
+WEB = (Path(__file__).parent / "web").resolve()
+MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8", ".json": "application/json",
+        ".svg": "image/svg+xml", ".png": "image/png"}
 MAX_ADDRESSES = 20
+MAX_MESSAGE = 1000
+
+
+def static_file(url_path: str):
+    """只返回 web/ 目录内、白名单扩展名的文件，防止路径穿越"""
+    rel = url_path.split("?", 1)[0].lstrip("/") or "index.html"
+    p = (WEB / rel).resolve()
+    if WEB not in p.parents or p.suffix not in MIME or not p.is_file():
+        return None
+    return p
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -26,16 +40,20 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
-            body = STATIC.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(body)
-        elif self.path == "/api/chains":
+        if self.path == "/api/chains":
             self._json(200, {k: v["name"] for k, v in CHAINS.items()})
-        else:
+            return
+        p = static_file(self.path)
+        if p is None:
             self._json(404, {"error": "not found"})
+            return
+        body = p.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", MIME[p.suffix])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         try:
@@ -77,6 +95,11 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError(f"{CHAINS[chain]['name']} 上找不到这笔交易，检查一下所选的链")
                     raise ValueError(str(e))
                 self._json(200, {**res, "chain": CHAINS[chain]["name"]})
+            elif self.path == "/api/keygen":
+                msg = str(req.get("message") or "PQShift")
+                if len(msg) > MAX_MESSAGE:
+                    raise ValueError(f"消息最多 {MAX_MESSAGE} 个字符")
+                self._json(200, keygen(str(req.get("alg", "mldsa65")), msg))
             elif self.path == "/api/migrate":
                 demo = MigrationDemo()
                 self._json(200, {"steps": demo.run_all()})
