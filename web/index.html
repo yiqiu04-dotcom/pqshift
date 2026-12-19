@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PQShift Demo · 后量子迁移</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { --bg:#0b0f17; --card:#131a26; --line:#223047; --fg:#e6edf6; --mute:#8a9bb3;
+          --acc:#f0b90b; --ok:#2ecc71; --bad:#ff5c5c; --mid:#ffa53b; }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.6 -apple-system,"PingFang SC",sans-serif; background:var(--bg); color:var(--fg) }
+  header { padding:28px 40px 12px } h1 { margin:0; font-size:24px } h1 b { color:var(--acc) }
+  header p { color:var(--mute); margin:6px 0 0 }
+  nav { display:flex; gap:8px; padding:0 40px; border-bottom:1px solid var(--line) }
+  nav button { background:none; border:0; color:var(--mute); padding:12px 16px; cursor:pointer; font-size:15px; border-bottom:2px solid transparent }
+  nav button.on { color:var(--fg); border-color:var(--acc) }
+  main { padding:24px 40px; max-width:1200px } section { display:none } section.on { display:block }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px }
+  textarea, select { width:100%; background:#0e141f; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:10px; font-family:ui-monospace,monospace }
+  .row { display:flex; gap:12px; align-items:center; margin-top:12px }
+  .row select { width:180px }
+  .btn { background:var(--acc); color:#111; border:0; padding:10px 20px; border-radius:6px; font-weight:600; cursor:pointer }
+  .btn:disabled { opacity:.5; cursor:wait }
+  .stats { display:grid; grid-template-columns:repeat(5,1fr); gap:12px }
+  .stat { background:#0e141f; border-radius:8px; padding:12px; text-align:center }
+  .stat b { display:block; font-size:24px }
+  table { width:100%; border-collapse:collapse } td, th { padding:9px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top }
+  th { color:var(--mute); font-weight:500 } .mono { font-family:ui-monospace,monospace; font-size:12px }
+  .pk { background:rgba(239,68,68,.06); word-break:break-all } .pk div { margin:6px 0 }
+  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600 }
+  .critical { background:#ff5c5c33; color:var(--bad) } .high { background:#ffa53b33; color:var(--mid) }
+  .medium { background:#f0b90b33; color:var(--acc) } .low { background:#2ecc7133; color:var(--ok) }
+  .info { background:#8a9bb333; color:var(--mute) }
+  .sub td { color:var(--mute); padding-left:28px; font-size:13px }
+  .steps { display:grid; gap:10px }
+  .step { display:grid; grid-template-columns:36px 1fr 140px 120px; gap:12px; align-items:center; background:#0e141f; border-left:3px solid var(--line); border-radius:6px; padding:10px 14px }
+  .step.pass { border-color:var(--ok) } .step.block { border-color:var(--bad) }
+  .step .n { color:var(--mute); font-weight:600 } .res { font-weight:600 }
+  .mode { font-family:ui-monospace,monospace; font-size:12px; text-align:center; padding:3px; border-radius:4px; background:#223047 }
+  .pipe { display:flex; gap:8px; margin-bottom:16px } .pipe div { flex:1; padding:12px; border-radius:8px; background:#0e141f; text-align:center; color:var(--mute) }
+  .pipe div.on { background:#f0b90b22; color:var(--acc); font-weight:600 }
+  .err { color:var(--bad) } .note { color:var(--mute); font-size:13px }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>PQShift</b> 后量子迁移 Demo</h1>
+  <p>先查清哪些密钥的公钥已经暴露，再把金库平滑迁移到后量子签名，迁移期间地址和资金都不变。</p>
+</header>
+<nav>
+  <button class="on" data-tab="scan">① 公钥暴露扫描</button>
+  <button data-tab="migrate">② 金库迁移演示</button>
+  <button data-tab="recover">③ 公钥还原</button>
+</nav>
+<main>
+<section id="scan" class="on">
+  <div class="card">
+    <div>输入要扫描的地址（每行一个，最多 20 个；支持 EOA、EIP-7702 账户、Safe 多签）。已暴露的地址会自动从链上签名还原公钥；BSC 等链可在地址后空格加一笔该地址发出的交易哈希</div>
+    <textarea id="addrs" rows="5" style="margin-top:8px">0x8894E0a0c962CB723c1976a4421c95949bE2D4E3
+0x000000000000000000000000000000000000dEaD
+0x10ED43C718714eb63d5aA57B78B54704E256024E</textarea>
+    <div class="row">
+      <select id="chain"></select>
+      <button class="btn" id="scanBtn">开始扫描</button>
+      <span id="scanMsg" class="note"></span>
+    </div>
+  </div>
+  <div id="scanOut"></div>
+</section>
+<section id="recover">
+  <div class="card">
+    <div>地址只是公钥的哈希；地址发出过交易后，任何人都能从交易签名算出完整公钥。在这里亲眼验证。</div>
+    <input id="recAddr" class="mono" placeholder="地址 0x…（可选）" style="width:100%;margin-top:10px">
+    <input id="recTx" class="mono" placeholder="交易哈希 0x…（可选；只填地址会自动查找该地址的第一笔交易，约 10–20 秒）" style="width:100%;margin-top:8px">
+    <div class="row">
+      <select id="recChain"></select>
+      <button class="btn" id="recBtn">还原公钥</button>
+      <span id="recMsg" class="note"></span>
+    </div>
+  </div>
+  <div id="recOut"></div>
+</section>
+<section id="migrate">
+  <div class="card">
+    <p style="margin-top:0">在本地 EVM 上部署一个 100 ETH 的 <span class="mono">HybridVault</span> 金库，按 PQShift 方案走完：
+      仅 ECDSA → 混合双签 → 回退演练 → 仅后量子。后量子签名用基于哈希的 Lamport 一次性签名，每笔交易自动轮换密钥。</p>
+    <div class="pipe"><div id="p0">ECDSA_ONLY<br>仅 ECDSA</div><div id="p1">HYBRID<br>ECDSA + 后量子</div><div id="p2">PQ_ONLY<br>仅后量子</div></div>
+    <button class="btn" id="migBtn">运行迁移演示</button> <span id="migMsg" class="note"></span>
+  </div>
+  <div id="migOut"></div>
+</section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RISK = {critical:"严重", high:"高", medium:"中", low:"低", info:"信息"};
+const KIND = {eoa:"EOA", eip7702:"EIP-7702", safe:"Safe 多签", contract:"合约"};
+const ERR = {BadEcdsaSignature:"ECDSA 签名无效", BadPqSignature:"缺少有效的后量子签名"};
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button, section").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); $("#" + b.dataset.tab).classList.add("on");
+});
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"Content-Type": "application/json"},
+                               body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+}
+api("/api/chains").then(c => $("#chain").innerHTML = $("#recChain").innerHTML =
+  Object.entries(c).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join(""));
+
+const tag = r => `<span class="tag ${esc(r)}">${RISK[r] || esc(r)}</span>`;
+function row(f, sub) {
+  return `<tr class="${sub ? "sub" : ""}"><td class="mono">${sub ? "└ " : ""}${esc(f.address)}</td>
+    <td>${KIND[f.kind] || esc(f.kind)}${f.safe_version ? " v" + esc(f.safe_version) : ""}</td>
+    <td>${tag(f.risk)}</td><td>${f.kind === "safe" ? `${f.exposed_owners}/${f.owners.length}（门限 ${f.threshold}）` : f.nonce}</td>
+    <td>${f.balance.toFixed(4)}</td><td>${esc(f.reason)}</td></tr>${pubkeyRow(f)}`;
+}
+function pubkeyRow(f) {
+  if (f.pubkey) {
+    const p = f.pubkey;
+    return `<tr class="sub"><td colspan="6" class="pk"><b>已从链上签名还原出公钥</b>（交易 <span class="mono">${esc(p.tx_hash)}</span>，类型 ${p.tx_type}）
+      <div class="mono">X = ${esc(p.x)}<br>Y = ${esc(p.y)}<br>压缩公钥 = ${esc(p.public_key_compressed)}</div>
+      <span class="note">keccak256(公钥) 后 20 字节 = ${esc(p.sender)} ✅ 与地址一致。量子计算机可据此用 Shor 算法求出私钥。</span>
+      <button onclick="navigator.clipboard.writeText('${esc(p.public_key)}')">复制公钥</button></td></tr>`;
+  }
+  if (f.exposed && f.pubkey_error)
+    return `<tr class="sub"><td colspan="6" class="note">公钥未还原：${esc(f.pubkey_error)}</td></tr>`;
+  return "";
+}
+$("#scanBtn").onclick = async () => {
+  const addresses = $("#addrs").value.split("\n").map(s => s.trim()).filter(Boolean);
+  $("#scanBtn").disabled = true; $("#scanMsg").textContent = "正在读取链上数据…"; $("#scanOut").innerHTML = "";
+  try {
+    const d = await api("/api/scan", {chain: $("#chain").value, addresses});
+    const s = d.summary.by_risk;
+    $("#scanOut").innerHTML = `<div class="card"><div class="stats">${Object.keys(RISK).map(k =>
+      `<div class="stat"><b class="${k}" style="background:none">${s[k]}</b>${RISK[k]}风险</div>`).join("")}</div>
+      <p class="note">${esc(d.chain)}：共 ${d.summary.total} 个地址，${d.summary.exposed} 个已暴露。</p></div>
+      <div class="card"><table><tr><th>地址</th><th>类型</th><th>风险</th><th>交易数 / 暴露签名人</th><th>余额</th><th>说明</th></tr>
+      ${d.findings.map(f => row(f) + (f.owners || []).map(o => row(o, true)).join("")).join("")}</table></div>`;
+    $("#scanMsg").textContent = "";
+  } catch (e) { $("#scanMsg").innerHTML = `<span class="err">扫描失败：${esc(e.message)}</span>`; }
+  $("#scanBtn").disabled = false;
+};
+
+const MODE_IDX = {ECDSA_ONLY: 0, HYBRID: 1, PQ_ONLY: 2};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const TX_TYPE = {0: "Legacy", 1: "EIP-2930", 2: "EIP-1559", 3: "EIP-4844", 4: "EIP-7702"};
+const kv = (k, v, copy) => `<tr><th style="width:150px">${k}</th><td class="mono" style="word-break:break-all">${esc(v)}
+  ${copy ? `<button class="cp" data-v="${esc(v)}">复制</button>` : ""}</td></tr>`;
+$("#recBtn").onclick = async () => {
+  const address = $("#recAddr").value.trim(), tx = $("#recTx").value.trim();
+  if (!address && !tx) { $("#recMsg").innerHTML = `<span class="err">请填写地址或交易哈希</span>`; return; }
+  $("#recBtn").disabled = true; $("#recMsg").textContent = "正在读取交易并还原…"; $("#recOut").innerHTML = "";
+  try {
+    const p = await api("/api/recover", {chain: $("#recChain").value, address, tx});
+    $("#recOut").innerHTML = `<div class="card"><table>
+      <tr><th colspan="2">① 链上交易（${esc(p.chain)}，区块 ${esc(p.block)}，${TX_TYPE[p.tx_type] || p.tx_type}）</th></tr>
+      ${kv("交易哈希", p.tx_hash)}${kv("被签名的哈希", p.signing_hash)}
+      ${kv("签名 v", p.v)}${kv("签名 r", p.r)}${kv("签名 s", p.s)}
+      <tr><th colspan="2">② ecrecover 还原出的公钥点</th></tr>
+      ${kv("X", p.x)}${kv("Y", p.y)}${kv("未压缩公钥", p.public_key, 1)}${kv("压缩公钥", p.public_key_compressed, 1)}
+      <tr><th colspan="2">③ 校验</th></tr>
+      ${kv("keccak256(公钥)[12:]", p.sender)}</table>
+      <p class="critical" style="background:none">✅ 与发送方地址一致。这个公钥已永久公开在链上，量子计算机可用 Shor 算法从它求出私钥。</p></div>`;
+    $("#recMsg").textContent = "";
+  } catch (e) { $("#recMsg").innerHTML = `<span class="err">还原失败：${esc(e.message)}</span>`; }
+  $("#recBtn").disabled = false;
+};
+document.addEventListener("click", e => { if (e.target.classList.contains("cp")) {
+  navigator.clipboard.writeText(e.target.dataset.v); e.target.textContent = "已复制"; } });
+$("#migBtn").onclick = async () => {
+  $("#migBtn").disabled = true; $("#migMsg").textContent = "正在编译合约并部署到本地链…"; $("#migOut").innerHTML = "";
+  try {
+    const {steps} = await api("/api/migrate", {});
+    $("#migMsg").textContent = "";
+    const box = document.createElement("div"); box.className = "card steps"; $("#migOut").append(box);
+    for (const s of steps) {
+      const st = s.state, el = document.createElement("div");
+      el.className = "step " + (s.ok ? "pass" : "block");
+      const res = s.ok ? `✅ 成功 · gas ${Number(s.detail).toLocaleString()}` : `⛔ 被拒：${ERR[s.detail] || esc(s.detail)}`;
+      el.innerHTML = `<div class="n">${s.step}</div><div>${esc(s.desc)}<div class="note res">${res}${s.as_expected ? "" : " ⚠️ 与预期不符"}</div></div>
+        <div class="mode">${esc(st.mode)}</div><div class="note">余额 ${st.balance} ETH<br>nonce ${st.nonce}</div>`;
+      box.append(el);
+      [0, 1, 2].forEach(i => $("#p" + i).classList.toggle("on", i === MODE_IDX[st.mode]));
+      await sleep(450);
+    }
+    const allOk = steps.every(s => s.as_expected);
+    box.insertAdjacentHTML("afterend", `<div class="card note">${allOk ? "全部 " + steps.length + " 步结果与预期一致。" : "有步骤与预期不符，请检查。"}
+      金库地址 <span class="mono">${esc(steps.at(-1).state.vault)}</span> 全程未变。混合模式下单笔约 68 万 gas，主要来自 Lamport 签名的 16KB calldata；生产版改用 SLH-DSA / ML-DSA 验证器后再做优化。</div>`);
+  } catch (e) { $("#migMsg").innerHTML = `<span class="err">运行失败：${esc(e.message)}</span>`; }
+  $("#migBtn").disabled = false;
+};
+</script>
+</body>
+</html>

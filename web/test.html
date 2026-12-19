@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>PQShift 浏览器测试台</title></head>
+<body>
+<p>自动化测试用页面：用本地私钥模拟钱包，只连本地开发链。</p>
+<script src="vendor/ethers-6.13.4.umd.min.js"></script>
+<script src="lamport.js"></script>
+<script src="vault.js"></script>
+<script>
+fetch("vault-artifact.json").then((r) => r.json()).then((a) => { window.ARTIFACT = a; });
+
+// 内存存储，便于测试“换设备 / 状态丢失”
+class MemStorage {
+  constructor() { this.m = new Map(); }
+  get length() { return this.m.size; }
+  key(i) { return [...this.m.keys()][i]; }
+  getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }
+  setItem(k, v) { this.m.set(k, String(v)); }
+  removeItem(k) { this.m.delete(k); }
+}
+
+async function setup(rpcUrl, devKey) {
+  window.provider = new ethers.JsonRpcProvider(rpcUrl, undefined, { staticNetwork: true, pollingInterval: 50, cacheTimeout: -1 });
+  // 不用 NonceManager：真实钱包每次都按链上 pending nonce 发送，这里保持一致
+  window.wallet = new ethers.Wallet(devKey, provider);
+  window.store = new MemStorage();
+  window.client = await new PQVault.VaultClient({ provider, signer: wallet, artifact: ARTIFACT, storage: store }).init();
+  return client.account;
+}
+
+// 把 bigint 转成字符串，便于返回给测试
+const plain = (x) => JSON.parse(JSON.stringify(x, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
+async function run(fn) {
+  try { return { ok: true, value: plain(await fn()) }; }
+  catch (e) { return { ok: false, error: e.shortMessage || e.message }; }
+}
+</script>
+</body>
+</html>

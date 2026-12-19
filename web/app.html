@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PQShift 金库 · 后量子迁移</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src *; img-src 'self' data:">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>PQ<b>Shift</b> 金库</h1>
+  <div id="acct" class="mute">未连接钱包</div>
+  <select id="netSel" title="网络">
+    <option value="97">BSC 测试网</option>
+    <option value="56">BSC 主网（真实资金）</option>
+    <option value="0">保持钱包当前网络</option>
+  </select>
+  <button id="connect" class="btn">连接钱包</button>
+</header>
+<div id="netBanner" class="netbanner hidden"></div>
+<main>
+  <div id="notice" class="card warn hidden"></div>
+
+  <section id="pick" class="card hidden">
+    <h2>选择金库</h2>
+    <div id="known"></div>
+    <div class="row">
+      <button id="goCreate" class="btn">创建新金库</button>
+      <button id="goImport" class="btn ghost">从备份恢复</button>
+    </div>
+  </section>
+
+  <section id="create" class="card hidden">
+    <h2>创建金库 · 第 <span id="step">1</span>/3 步</h2>
+    <div id="c1">
+      <p>下面是你的<b>后量子种子</b>。它和钱包私钥同等重要：丢了无法再动用金库（进入仅后量子模式后），泄露则他人可签名。请抄写在纸上离线保存。</p>
+      <div id="seedBox" class="mono box"></div>
+      <div class="row"><button id="c1next" class="btn">我已抄写</button></div>
+    </div>
+    <div id="c2" class="hidden">
+      <p>请输入种子的<b>最后 8 个字符</b>，确认已正确备份：</p>
+      <input id="seedCheck" class="mono" maxlength="8" autocomplete="off">
+      <div class="row"><button id="c2next" class="btn">确认</button></div>
+    </div>
+    <div id="c3" class="hidden">
+      <p>设置本设备的解锁密码（至少 10 位，用于加密本地保存的种子，不会上传）：</p>
+      <input id="pw1" type="password" placeholder="密码"><input id="pw2" type="password" placeholder="再次输入">
+      <label><input id="hybridOn" type="checkbox" checked> 直接以混合模式部署（推荐：每笔交易同时需要钱包签名和后量子签名）</label>
+      <div class="row"><button id="deploy" class="btn">部署金库</button></div>
+    </div>
+  </section>
+
+  <section id="import" class="card hidden">
+    <h2>从备份恢复</h2>
+    <input id="impAddr" class="mono" placeholder="金库地址 0x…">
+    <input id="impSeed" class="mono" placeholder="后量子种子 0x…（64 位十六进制）" autocomplete="off">
+    <input id="impPw" type="password" placeholder="为本设备设置解锁密码（至少 10 位）">
+    <div class="row"><button id="doImport" class="btn">恢复</button><button class="btn ghost back">返回</button></div>
+  </section>
+
+  <section id="unlock" class="card hidden">
+    <h2>解锁金库</h2>
+    <input id="unPw" type="password" placeholder="本设备解锁密码">
+    <div class="row"><button id="doUnlock" class="btn">解锁</button><button class="btn ghost back">返回</button></div>
+  </section>
+
+  <section id="dash" class="hidden">
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><span>模式</span><b id="dMode">-</b></div>
+        <div class="stat"><span>余额</span><b id="dBal">-</b></div>
+        <div class="stat"><span>已执行</span><b id="dNonce">-</b></div>
+        <div class="stat"><span>当前密钥</span><b id="dKey">-</b></div>
+      </div>
+      <p class="mono mute">金库 <span id="dAddr"></span> · ECDSA 签名人 <span id="dSigner"></span></p>
+      <div id="pendingBar" class="warn hidden">有一笔已签名但未确认的交易。<button id="resend" class="btn">重发未确认交易</button></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3>存入原生币</h3>
+        <input id="depAmt" placeholder="数量，例如 0.1">
+        <div class="row"><button id="doDeposit" class="btn">存入</button></div>
+      </div>
+      <div class="card">
+        <h3>转出</h3>
+        <input id="txTo" class="mono" placeholder="收款地址 0x…">
+        <input id="txToken" class="mono" placeholder="代币合约地址（留空 = 原生币）">
+        <input id="txAmt" placeholder="数量">
+        <div class="row"><button id="doSend" class="btn">签名并发送</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>迁移进度</h3>
+      <ol class="steps"><li data-m="ECDSA_ONLY">仅 ECDSA</li><li data-m="HYBRID">混合</li><li data-m="PQ_ONLY">仅后量子</li></ol>
+      <div class="row" id="modeBtns"></div>
+      <p id="modeHint" class="mute"></p>
+    </div>
+    <div class="card">
+      <h3>操作记录</h3>
+      <div id="log" class="mono"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="confirm">
+  <h3 id="cfTitle">确认签名</h3>
+  <div id="cfBody"></div>
+  <p class="warn">后量子密钥是一次性的：签名后只能广播这一笔，无法撤回改签。</p>
+  <div class="row"><button id="cfOk" class="btn">签名</button><button id="cfNo" class="btn ghost">取消</button></div>
+</dialog>
+<div id="toast" class="hidden"></div>
+
+<script src="vendor/ethers-6.13.4.umd.min.js"></script>
+<script src="lamport.js"></script>
+<script src="vault.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
