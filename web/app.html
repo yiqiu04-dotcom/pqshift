@@ -14,7 +14,6 @@
   <div id="acct" class="mute" data-en="wallet not connected">未连接钱包</div>
   <select id="netSel" title="网络" data-en-title="Network">
     <option value="97" data-en="BSC testnet">BSC 测试网</option>
-    <option value="56" data-en="BSC mainnet (real funds)">BSC 主网（真实资金）</option>
     <option value="0" data-en="Keep wallet's current network">保持钱包当前网络</option>
   </select>
   <button class="btn ghost lang-toggle" type="button">EN / 中</button>
@@ -42,7 +41,7 @@
   <section id="welcome">
     <div class="w-hero">
       <div>
-        <span class="chip">● HybridVault · BSC testnet / mainnet</span>
+        <span class="chip">● HybridVault · BSC testnet only</span>
         <h2 data-en="Your post-quantum vault console">你的后量子金库控制台</h2>
         <p class="mute" data-en="Put assets in a fixed-address vault guarded by wallet + post-quantum dual signatures, then upgrade to PQ-only in one click. Address and funds never change.">把资产放进一个固定地址的金库，用钱包签名 + 后量子签名双重保护，再一键升级到仅后量子模式。地址和资金全程不变。</p>
         <div class="row"><button id="welcomeConnect" class="btn" data-en="▶ Connect wallet to start">▶ 连接钱包开始</button><a class="btn ghost" href="index.html#vault" data-en="See the demo first">先看演示</a></div>
@@ -59,7 +58,7 @@
     <div class="w-grid4">
       <div class="card"><span class="idx">01</span><h3 data-en="Connect wallet">连接钱包</h3><p class="mute" data-en="MetaMask or any EIP-1193 wallet; the selected BSC network is added and switched automatically.">MetaMask 等 EIP-1193 钱包，自动添加并切换到所选 BSC 网络。</p></div>
       <div class="card"><span class="idx">02</span><h3 data-en="Back up PQ seed">备份后量子种子</h3><p class="mute" data-en="32-byte seed, encrypted locally with PBKDF2 600k + AES-GCM. Never uploaded.">32 字节种子，本地 PBKDF2 60 万次 + AES-GCM 加密保存，不上传。</p></div>
-      <div class="card"><span class="idx">03</span><h3 data-en="Deploy vault">部署金库</h3><p class="mute" data-en="About 1.15M gas, ≈ 0.00006 BNB on mainnet. Can deploy straight into hybrid mode.">部署约 115 万 gas，主网约 0.00006 BNB。可直接以混合模式部署。</p></div>
+      <div class="card"><span class="idx">03</span><h3 data-en="Deploy vault">部署金库</h3><p class="mute" data-en="About 1.15M gas, paid in free testnet tBNB. Can deploy straight into hybrid mode.">部署约 115 万 gas，用免费的测试币 tBNB 支付。可直接以混合模式部署。</p></div>
       <div class="card"><span class="idx">04</span><h3 data-en="Upgrade to PQ_ONLY">升级到 PQ_ONLY</h3><p class="mute" data-en="Once PQ signing works, close the ECDSA path. Even a quantum computer can't move funds.">确认后量子签名可用后关闭 ECDSA 路径，量子计算机也无法动用。</p></div>
     </div>
     <div class="eyebrow">migration modes</div>
@@ -71,14 +70,14 @@
     <div class="eyebrow">network & security</div>
     <div class="w-grid2">
       <div class="card"><table class="spec mono">
-        <tr><td>chain</td><td data-en="BSC testnet 97 / mainnet 56">BSC 测试网 97 / 主网 56</td></tr>
+        <tr><td>chain</td><td data-en="BSC testnet 97 only (mainnet after audit)">仅 BSC 测试网 97（主网待审计后开放）</td></tr>
         <tr><td>pq_signature</td><td data-en="ML-DSA-65 (0x71) · SLH-DSA (0x72) · Lamport fallback">ML-DSA-65 (0x71) · SLH-DSA (0x72) · Lamport 回退</td></tr>
         <tr><td>hybrid_tx_gas</td><td data-en="≈ 238k (precompile) / ≈ 680k (Lamport)">≈ 238k（预编译）/ ≈ 680k（Lamport）</td></tr>
         <tr><td>key_storage</td><td data-en="browser-local · PBKDF2-600k + AES-GCM">浏览器本地 · PBKDF2-600k + AES-GCM</td></tr>
         <tr><td>contract</td><td>HybridVault.sol · solc 0.8.24</td></tr>
       </table></div>
       <div class="card warn-card"><h3 data-en="Read before use">使用前请知悉</h3><ul class="mute">
-        <li data-en="The contract is not third-party audited. On mainnet only deposit small amounts you can afford to lose.">合约尚未经过第三方审计，主网只存入能承受损失的小额资金。</li>
+        <li data-en="The contract is not third-party audited yet, so only BSC testnet is open. Test coins have no value.">合约尚未经过第三方审计，目前只开放 BSC 测试网，测试币没有价值。</li>
         <li data-en="If the PQ seed is lost, a PQ_ONLY vault can never be moved again.">后量子种子丢失后，PQ_ONLY 模式下金库无法再动用。</li>
         <li data-en="Each Lamport key signs once; after signing you can only broadcast that one tx.">Lamport 密钥每把只能签一次，签名后只能广播这一笔。</li>
         <li data-en-html='Testnet BNB: &lt;a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noopener"&gt;BNB Chain Faucet&lt;/a&gt;'>测试币领取：<a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noopener">BNB Chain Faucet</a></li>

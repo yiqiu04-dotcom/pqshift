@@ -8,9 +8,8 @@
   const L = (zh, en) => window.I18N.L(zh, en);
 
   // 支持的网络。chainIdHex 用于 wallet_switchEthereumChain / wallet_addEthereumChain
+  // 目前只开放测试网；主网等合约审计完成后再开
   const NETWORKS = {
-    56: { name: "BNB Smart Chain Mainnet", symbol: "BNB", mainnet: true, explorer: "https://bscscan.com",
-          rpc: ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com"] },
     97: { name: "BNB Smart Chain Testnet", symbol: "tBNB", mainnet: false, explorer: "https://testnet.bscscan.com",
           rpc: ["https://data-seed-prebsc-1-s1.bnbchain.org:8545", "https://bsc-testnet-rpc.publicnode.com"] },
   };
@@ -128,15 +127,9 @@
       if (cur !== want) throw new Error(L("钱包没有切换到所选网络", "The wallet did not switch to the selected network"));
     }
     const net = netOf(cur);
-    if (!net) throw new Error(L(`当前钱包网络（链 ${cur}）不受支持，请选择 BSC 主网或测试网`, `Wallet network (chain ${cur}) is not supported. Choose BSC mainnet or testnet`));
-    if (net.mainnet && localStorage.getItem("pqshift:mainnetAck") !== "1") {
-      const ok = window.confirm(L("你正在连接 BSC 主网，会使用真实 BNB。\n\n本合约尚未经过第三方安全审计，可能存在导致资金损失的漏洞。" +
-        "请只存入你能承受全部损失的小额资金。\n\n确定继续？",
-        "You are connecting to BSC mainnet with real BNB.\n\nThis contract has not been third-party audited and may contain bugs that lose funds. " +
-        "Only deposit small amounts you can afford to lose entirely.\n\nContinue?"));
-      if (!ok) throw new Error(L("已取消连接主网", "Mainnet connection cancelled"));
-      localStorage.setItem("pqshift:mainnetAck", "1");
-    }
+    if (!net) throw new Error(cur === 56
+      ? L("目前只支持 BSC 测试网，主网暂未开放。请在钱包里切换到 BSC 测试网（链 97）", "Only BSC testnet is supported for now; mainnet is not open yet. Switch your wallet to BSC testnet (chain 97)")
+      : L(`当前钱包网络（链 ${cur}）不受支持，请切换到 BSC 测试网（链 97）`, `Wallet network (chain ${cur}) is not supported. Switch to BSC testnet (chain 97)`));
     // 切链后必须新建 provider，否则 ethers 会报 network changed
     const provider = new E.BrowserProvider(window.ethereum, "any");
     const signer = await provider.getSigner();

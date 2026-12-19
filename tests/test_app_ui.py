@@ -284,15 +284,23 @@ def test_bsc_switch_and_mainnet_gate(app):
         if (a.method === 'wallet_addEthereumChain') { window.__added.push(a.params[0]); return null; }
         if (a.method === 'eth_chainId' && window.__chain) return window.__chain;
         return r(a); }; })()""")
-    br.js("window.confirm = () => false")
-    br.js("document.getElementById('netSel').value = '56'")
+    # 下拉框里不再有主网
+    assert br.js("[...document.querySelectorAll('#netSel option')].map(o => o.value)") == ["97", "0"]
+    br.js("document.getElementById('netSel').value = '97'")
     click(br, "connect")
-    toast(br, "已取消连接主网")
+    br.wait("window.__added.length > 0")
+    br.wait("!window.PQApp.state.busy", 60)
     added = br.js("window.__added")
-    assert added[0]["chainId"] == "0x38"
-    assert added[0]["nativeCurrency"]["symbol"] == "BNB"
-    assert added[0]["blockExplorerUrls"] == ["https://bscscan.com"]
-    assert br.js("localStorage.getItem('pqshift:mainnetAck')") is None
+    assert added[0]["chainId"] == "0x61"
+    assert added[0]["nativeCurrency"]["symbol"] == "tBNB"
+    assert added[0]["blockExplorerUrls"] == ["https://testnet.bscscan.com"]
+    # 钱包停在主网（链 56）时，「保持当前网络」也要拒绝
+    br.goto(br.url, "window.PQApp")
+    br.js("""(() => { const r = window.ethereum.request;
+      window.ethereum.request = async (a) => a.method === 'eth_chainId' ? '0x38' : r(a); })()""")
+    br.js("document.getElementById('netSel').value = '0'")
+    click(br, "connect")
+    toast(br, "目前只支持 BSC 测试网")
 
 
 def test_no_js_errors(app):
