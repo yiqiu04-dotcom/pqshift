@@ -122,7 +122,12 @@
       try {
         est = await this.provider.estimateGas({ from: this.vault.target, to, value, data });
       } catch (e) {
-        throw new Error("模拟执行失败，未签名（一次性密钥未消耗）：" + (e.shortMessage || e.message));
+        // 转出全部余额时，部分节点会按「金库自己付 gas」估算而报余额不足。
+        // 金库不付 gas（由外层交易发起人付），所以给普通地址的纯转账直接按 21000 计。
+        const plain = data === "0x" && value <= (await this.provider.getBalance(this.vault.target))
+          && (await this.provider.getCode(to)) === "0x";
+        if (!plain) throw new Error("模拟执行失败，未签名（一次性密钥未消耗）：" + (e.shortMessage || e.message));
+        est = 21000n;
       }
       return Math.max(Math.ceil(Number(est) * 1.5) + 30000, 60000);
     }

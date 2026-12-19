@@ -75,9 +75,29 @@
   }
 
   /** 签名前的确认框（一次性密钥签了就不能撤回） */
+  /** 用大白话描述这次签名要做什么 */
+  function plainSummary({ to, value, data, self }) {
+    const amt = E.formatEther(value) + " " + S.net.symbol;
+    const sel = data.slice(0, 10), iface = S.client.vault.interface;
+    const is = (fn) => self && sel === iface.getFunction(fn).selector;
+    if (is("enableHybrid")) return L("把金库切换到「两把钥匙」模式。不转移任何资金，之后还能切回来。", "Switch the vault to two-key mode. No funds move, and you can switch back later.");
+    if (is("rollbackToEcdsa")) return L("把金库切回「一把钥匙」模式（只要钱包签名）。不转移任何资金，之后还能再开启。", "Switch the vault back to one-key mode (wallet only). No funds move, and you can turn two keys on again.");
+    if (is("finalizePqOnly")) return L("⚠ 最终锁定：从此只认新钥匙，旧钱包签名永久作废。此操作不可撤回。", "⚠ Final lock: from now on only the new key counts; the wallet signature is retired for good. This can't be undone.");
+    const mine = to.toLowerCase() === S.client.account.toLowerCase();
+    if (data === "0x") return mine ? L(`从金库退回 ${amt} 到你自己的钱包。`, `Send ${amt} from the vault back to your own wallet.`)
+      : L(`从金库转出 ${amt} 到 ${short(to)}。请核对收款地址。`, `Send ${amt} from the vault to ${short(to)}. Check the recipient.`);
+    return L(`让金库调用合约 ${short(to)}（例如转出代币）。`, `Have the vault call contract ${short(to)} (e.g. a token transfer).`);
+  }
+  const KEYS_NEEDED = () => ({ ECDSA_ONLY: L("你的钱包（钱包会弹出一次）", "your wallet (it will pop up once)"),
+    HYBRID: L("你的钱包 + 新钥匙（钱包会弹出两次：一次签名，一次发交易）", "your wallet + the new key (wallet pops up twice: sign, then send)"),
+    PQ_ONLY: L("新钥匙（钱包只弹出一次，用来付 gas）", "the new key (wallet pops up once, only to pay gas)") });
   function confirmSign({ mode, to, value, data, callGas }) {
     const self = S.client && to.toLowerCase() === S.client.vault.target.toLowerCase();
-    $("cfTitle").textContent = L("确认签名", "Confirm signature");
+    $("cfTitle").textContent = L("签名前请看清楚", "Check before you sign");
+    $("cfPlain").textContent = plainSummary({ to, value, data, self });
+    $("cfKeys").textContent = L("需要的钥匙：", "Keys needed: ") + KEYS_NEEDED()[mode];
+    $("cfWarn").textContent = mode === "ECDSA_ONLY" ? L("点「取消」什么都不会发生。", "Click Cancel and nothing happens.")
+      : L("点「取消」什么都不会发生。点「签名」后这把一次性新钥匙就用掉了，只能发出这一笔，不能改签。", "Click Cancel and nothing happens. After you sign, this one-time key is used up: only this exact tx can be sent.");
     const rows = [[L("模式", "Mode"), mode], [L("目标", "Target"), self ? L("金库自身（管理操作）", "the vault itself (admin op)") : to],
                   [L("金额", "Amount"), E.formatEther(value) + " " + S.net.symbol],
                   [L("调用数据", "Calldata"), data === "0x" ? L("无", "none") : data.slice(0, 10) + "…"],
@@ -221,6 +241,8 @@
       row.children[1].onclick = () => { S.client.attach(a); $("unPw").value = ""; show("unlock"); };
       box.append(row);
     }
+    lastInfo = null;
+    stage(() => [2, L("钱包已连接（只读，没动任何资产）。下一步：创建金库，会先生成一把新钥匙。", "Wallet connected (read-only, nothing moved). Next: create a vault, starting with a new key.")]);
     show("pick");
   }
 
@@ -228,6 +250,9 @@
   function createStep(n) {
     ["c1", "c2", "c3"].forEach((id, i) => $(id).classList.toggle("hidden", i !== n - 1));
     $("step").textContent = n;
+    stage(() => n < 3
+      ? [2, L("新钥匙只在你的浏览器里。链上还什么都没发生，随时可以关掉页面。", "The new key exists only in your browser. Nothing is on-chain yet; close the page anytime.")]
+      : [3, L("部署后你会有一个空的金库。不存钱就没有任何风险。", "Deploying gives you an empty vault. No deposit means no risk.")]);
   }
   function checkPw(pw, pw2) {
     if (pw.length < 10) throw new Error(L("密码至少 10 位", "Password must be at least 10 characters"));
@@ -235,6 +260,7 @@
   }
   async function openDash() {
     $("log").replaceChildren();
+    S.journeyAt = null;
     show("dash");
     await refresh();
     if ((S.client.loadState() || {}).pending) toast(L("检测到未确认交易，请点击「重发未确认交易」", "Unconfirmed tx detected. Click \"Resend pending tx\""));
@@ -242,13 +268,45 @@
 
   const MODE_NAME = () => ({ ECDSA_ONLY: L("仅 ECDSA", "ECDSA only"), HYBRID: L("混合", "Hybrid"), PQ_ONLY: L("仅后量子", "PQ only") });
   const HINT = () => ({
-    ECDSA_ONLY: L("当前只靠钱包签名，量子计算机破解私钥即可盗币。建议开启混合模式。",
-      "Protected by the wallet signature only; a quantum computer that cracks the key can steal funds. Enable hybrid mode."),
-    HYBRID: L("每笔交易需要钱包签名 + 后量子签名。确认备份无误后可永久切换到仅后量子模式。",
-      "Every tx needs a wallet signature + a post-quantum signature. Once your backup is verified, switch permanently to PQ-only."),
-    PQ_ONLY: L("已完成迁移：只认后量子签名，钱包私钥泄露也无法动用资金。此状态不可逆。",
-      "Migration complete: only post-quantum signatures are accepted; a leaked wallet key can't move funds. This is irreversible."),
+    ECDSA_ONLY: L("现在和普通钱包一样，只靠钱包签名。未来量子计算机破解私钥就能转走钱。建议开启两把钥匙。",
+      "Right now it works like a normal wallet: the wallet signature alone. A future quantum computer that cracks the key could take the funds. Turn on two keys."),
+    HYBRID: L("每次取钱都要钱包 + 新钥匙一起签，任何一把被偷都打不开。可以一直停在这一步。等你给自己转过几笔、确认新钥匙用得顺手，再考虑最终锁定。",
+      "Every withdrawal needs wallet + new key; stealing one isn't enough. You can stay here as long as you like. Once a few test sends to yourself work, consider the final lock."),
+    PQ_ONLY: L("迁移完成：只认新钥匙，旧钱包私钥泄露或被量子破解都动不了这里的钱。",
+      "Migration complete: only the new key counts. A leaked or quantum-cracked wallet key can't move these funds."),
   });
+  const EXIT_HINT = () => ({
+    ECDSA_ONLY: L("随时可以停。不想继续就停在这里，什么都不用做；想撤出就点下面的按钮，金库里的原生币全部退回你的钱包（只要钱包签名）。",
+      "You can stop anytime. To pause, just do nothing. To leave, click below and all native coin in the vault goes back to your wallet (wallet signature only)."),
+    HYBRID: L("随时可以停。停在这一步不用做任何事，钱一直安全。想撤出就点下面的按钮全部退回钱包；或者点「切回一把钥匙」恢复成普通模式。",
+      "You can stop anytime. Pausing here needs no action; funds stay safe. To leave, send everything back to your wallet below, or switch back to one key."),
+    PQ_ONLY: L("已经最终锁定，不能再切回钱包签名。但你仍然可以随时用新钥匙把钱全部退回你的钱包。",
+      "The final lock is on and can't be reversed. You can still send everything back to your wallet anytime with the new key."),
+  });
+  const MODE_LABEL = () => ({ on: L("开启两把钥匙（混合模式）", "Turn on two keys (hybrid)"),
+    back: L("切回一把钥匙（仅 ECDSA）", "Switch back to one key (ECDSA only)"),
+    lock: L("最终锁定：只认新钥匙（不可撤回）", "Final lock: new key only (irreversible)") });
+
+  /** 顶部 5 步进度条。n = 当前所在步骤（1-5），done = 第 n 步是否也已完成 */
+  function setJourney(n, tip, done) {
+    $("journey").classList.remove("hidden");
+    [...$("journey").children].forEach((li, k) => {
+      li.classList.toggle("done", k + 1 < n || (done && k + 1 === n));
+      li.classList.toggle("on", k + 1 === n && !done);
+    });
+    $("journeyTip").textContent = tip || "";
+    $("journeyTip").classList.toggle("hidden", !tip);
+  }
+  function journeyForDash(i) {
+    if (i.mode === "PQ_ONLY") return setJourney(5, L("✓ 迁移完成。随时可以用新钥匙把钱退回你的钱包。", "✓ Migration complete. You can send funds back to your wallet anytime with the new key."), true);
+    if (i.balance === 0n) return setJourney(4, L("下一步：先存一小笔进金库。箱子现在是空的，停在这里没有任何风险。", "Next: deposit a small amount. The vault is empty, so stopping here carries no risk."));
+    if (i.mode === "ECDSA_ONLY") return setJourney(4, L("下一步：开启两把钥匙。也可以随时把钱全部退回钱包。", "Next: turn on two keys. Or send everything back to your wallet anytime."));
+    setJourney(4, i.nonce > 0
+      ? L("双钥匙已经在保护你的钱。可以一直停在这一步；想更进一步再做最终锁定。", "Two keys are protecting your funds. You can stay here; do the final lock only when you're ready.")
+      : L("下一步：给自己的钱包转一小笔，体验双钥匙签名。", "Next: send a little to your own wallet to try two-key signing."));
+  }
+  /** 记住当前阶段的提示，切换语言时可以重绘 */
+  function stage(fn) { S.journeyAt = fn; setJourney(...fn()); }
   let lastInfo = null;
   async function refresh() {
     const i = await S.client.info();
@@ -263,10 +321,13 @@
     $("dSigner").textContent = i.ecdsaSigner;
     $("pendingBar").classList.toggle("hidden", !i.pending);
     const order = ["ECDSA_ONLY", "HYBRID", "PQ_ONLY"], at = order.indexOf(i.mode);
-    document.querySelectorAll(".steps li").forEach((li, k) => {
+    document.querySelectorAll(".steps li[data-m]").forEach((li, k) => {
       li.className = k === at ? "on" : k < at ? "done" : "";
     });
     $("modeHint").textContent = HINT()[i.mode];
+    $("exitHint").textContent = EXIT_HINT()[i.mode];
+    $("doExit").classList.toggle("hidden", i.balance === 0n);
+    journeyForDash(i);
     renderModeBtns(i.mode);
     loadWallet().catch(() => {}); // 存入/部署/gas 都会改变钱包余额
     return i;
@@ -285,11 +346,11 @@
   }
   function renderModeBtns(mode) {
     const defs = {
-      ECDSA_ONLY: [[L("开启混合模式", "Enable hybrid mode"), "", () => S.client.enableHybrid(opt)]],
-      HYBRID: [[L("回退到仅 ECDSA", "Roll back to ECDSA only"), "ghost", () => S.client.rollbackToEcdsa(opt)],
-               [L("永久切换到仅后量子", "Switch permanently to PQ only"), "danger", async () => {
-                 if (!window.confirm(L("切换后不可逆，且只能用后量子种子动用资金。确定种子已离线备份？",
-                   "This is irreversible and funds can then only be moved with the post-quantum seed. Is your seed backed up offline?"))) throw new Error(L("已取消", "Cancelled"));
+      ECDSA_ONLY: [[MODE_LABEL().on, "", () => S.client.enableHybrid(opt)]],
+      HYBRID: [[MODE_LABEL().back, "ghost", () => S.client.rollbackToEcdsa(opt)],
+               [MODE_LABEL().lock, "danger", async () => {
+                 if (!window.confirm(L("最终锁定后不能撤回：旧钱包签名永久作废，以后只能用新钥匙（后量子种子）取钱。\n\n请确认：\n· 种子已抄在纸上，且你刚核对过\n· 你已经在双钥匙模式下成功给自己转过钱\n\n确定继续？",
+                   "The final lock can't be undone: the wallet signature is retired and only the new key (post-quantum seed) can withdraw.\n\nPlease confirm:\n· the seed is on paper and you just checked it\n· you've already sent funds to yourself in two-key mode\n\nContinue?"))) throw new Error(L("已取消，什么都没发生", "Cancelled, nothing happened"));
                  return S.client.finalizePqOnly(opt);
                }]],
       PQ_ONLY: [],
@@ -394,6 +455,13 @@
     }
     $("txAmt").value = "";
   });
+  $("fillSelf").addEventListener("click", () => { if (S.client) { $("txTo").value = S.client.account; $("txToken").value = ""; $("txAmt").focus(); } });
+  action("doExit", async () => {
+    const bal = (await S.client.info()).balance;
+    if (bal === 0n) throw new Error(L("金库里没有原生币，不需要退回", "The vault holds no native coin, nothing to send back"));
+    const amt = `${E.formatEther(bal)} ${S.net.symbol}`;
+    await runTx(L("全部退回钱包 ", "Send all back to wallet ") + amt, () => S.client.sendEth(S.client.account, bal, opt));
+  });
   action("resend", async () => {
     const r = await S.client.resumePending();
     toast(r && r.synced ? L("交易已上链，状态已同步", "Tx is on-chain, state synced") : L("已重发同一笔交易（未重新签名）", "Rebroadcast the same tx (not re-signed)"));
@@ -420,8 +488,11 @@
     if (lastInfo && !$("dash").classList.contains("hidden")) {
       $("dMode").textContent = MODE_NAME()[lastInfo.mode];
       $("modeHint").textContent = HINT()[lastInfo.mode];
+      $("exitHint").textContent = EXIT_HINT()[lastInfo.mode];
       renderModeBtns(lastInfo.mode);
-    }
+      journeyForDash(lastInfo);
+    } else if (S.journeyAt) setJourney(...S.journeyAt());
   });
+  stage(() => [1, L("第 1 步只读取地址和余额，不会动你的钱。", "Step 1 only reads your address and balance; nothing is moved.")]);
   window.PQApp = { state: S, refresh }; // 供自动化测试读取
 })();

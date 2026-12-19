@@ -193,17 +193,19 @@ def test_deposit_and_send(app):
 
 def test_rollback_and_reenable(app):
     br, _ = app
-    mode_btn(br, "回退到仅 ECDSA")
+    mode_btn(br, "切回一把钥匙（仅 ECDSA）")
     sign(br)
     toast(br, "成功", 90)
     idle(br)
     assert text(br, "dMode") == "仅 ECDSA"
-    mode_btn(br, "开启混合模式")
+    mode_btn(br, "开启两把钥匙（混合模式）")
     sign(br)
     toast(br, "成功", 90)
     idle(br)
     assert text(br, "dMode") == "混合"
-    assert br.js("document.querySelector('.steps li.on').textContent") == "混合"
+    assert br.js("document.querySelector('.steps li.on').dataset.m") == "HYBRID"
+    assert "随时可以停" in text(br, "exitHint")
+    assert br.js("document.querySelector('#journey li.on').textContent").startswith("4")
 
 
 def test_reload_unlock_and_resend(app):
@@ -257,7 +259,7 @@ def test_new_device_import_and_finalize(app):
     br.wait(visible(br, "dash"))
     idle(br)
     br.js("window.confirm = () => true")
-    mode_btn(br, "永久切换到仅后量子")
+    mode_btn(br, "最终锁定：只认新钥匙（不可撤回）")
     sign(br)
     toast(br, "成功", 90)
     idle(br)
@@ -270,6 +272,20 @@ def test_new_device_import_and_finalize(app):
     sign(br)
     toast(br, "成功", 90)
     assert w3.eth.get_balance(RCPT) - before == Web3.to_wei(0.1, "ether")
+    idle(br)
+    # 最终锁定后仍可一键全部退回钱包
+    assert br.js("document.querySelectorAll('#journey li.done').length") == 5
+    click(br, "doExit")
+    try:
+        br.wait("document.getElementById('confirm').open", 60)
+    except TimeoutError:
+        raise AssertionError(f"toast={text(br, 'toast')!r} log={text(br, 'log')[:300]!r}")
+    assert "退回" in text(br, "cfPlain") and "自己的钱包" in text(br, "cfPlain")
+    click(br, "cfOk")
+    toast(br, "成功", 90)
+    idle(br)
+    assert w3.eth.get_balance(STATE["vault"]) == 0
+    assert not br.js(visible(br, "doExit"))
 
 
 def test_bsc_switch_and_mainnet_gate(app):
