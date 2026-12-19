@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PQShift — Deck</title>
+<style>
+@page { size: 1280px 720px; margin: 0 }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; background: #0b0f17; color: #e8edf5 }
+.s { width: 1280px; height: 720px; padding: 64px 80px; page-break-after: always; position: relative; overflow: hidden;
+     background: radial-gradient(circle at 85% 15%, #1b2a44 0, #0b0f17 55%) }
+.s:after { content: "PQShift · EASY Residency S6"; position: absolute; bottom: 28px; right: 80px; font-size: 13px; color: #5f6b80 }
+h1 { font-size: 64px; letter-spacing: -1px } h2 { font-size: 40px; margin-bottom: 28px; letter-spacing: -.5px }
+.k { color: #f0b90b; font-size: 15px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 14px }
+p, li { font-size: 22px; line-height: 1.5; color: #c4cede } ul { padding-left: 26px } li { margin: 8px 0 }
+.g { display: grid; gap: 22px } .g2 { grid-template-columns: 1fr 1fr } .g3 { grid-template-columns: 1fr 1fr 1fr }
+.c { background: #131b29; border: 1px solid #22304a; border-radius: 14px; padding: 24px }
+.c h3 { font-size: 22px; margin-bottom: 10px; color: #fff } .c p, .c li { font-size: 18px }
+.big { font-size: 52px; font-weight: 800; color: #f0b90b } .y { color: #f0b90b }
+table { width: 100%; border-collapse: collapse; font-size: 17px } th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #22304a }
+th { color: #8b97ab; font-weight: 600 } td { color: #d3dbe8 } tr.us td { color: #fff; background: #1a2436; font-weight: 600 }
+</style></head><body>
+<section class="s" style="display:flex;flex-direction:column;justify-content:center">
+  <div class="k">EASY Residency · Season 6 · Post-Quantum Migration</div>
+  <h1>PQShift</h1>
+  <p style="font-size:30px;margin-top:18px;max-width:900px;color:#e8edf5">Move BNB Chain funds off quantum-vulnerable ECDSA keys into post-quantum vaults, without changing chains or breaking wallets.</p>
+  <p style="margin-top:40px;font-size:18px;color:#8b97ab">Solo founder · Working prototype, open source · No token</p>
+</section>
+<section class="s">
+  <div class="k">Problem</div><h2>Every BNB Chain account is signed with ECDSA, and Shor's algorithm breaks it</h2>
+  <div class="g g2">
+    <div class="c"><h3>Public keys are already on-chain</h3><p>An address reveals its public key the first time it sends a transaction. From then on, a large enough quantum computer can derive the private key from public data alone.</p></div>
+    <div class="c"><h3>Migration takes years and nobody owns it</h3><p>Users, Safes, project treasuries and exchanges all need to rotate keys. The chain can add PQ verification, but wallets and vaults still have to adopt it.</p></div>
+    <div class="c"><h3>"Harvest now, break later"</h3><p>Attackers do not need a quantum computer today. Exposed keys stay exposed forever, so the safe time to move is before the threat is real.</p></div>
+    <div class="c"><h3>Abrupt switches lose funds</h3><p>A hard cut-over to new keys risks lockouts. Users need a reversible path where ECDSA and PQ signatures coexist first.</p></div>
+  </div>
+</section>
+<section class="s">
+  <div class="k">Why now</div><h2>BNB Chain is adding native post-quantum verification</h2>
+  <div class="g g3">
+    <div class="c"><div class="big">0x71</div><h3>ML-DSA-65</h3><p>NIST FIPS 204 precompile proposed in BEP-736. ~9,000 gas per verification.</p></div>
+    <div class="c"><div class="big">0x72</div><h3>SLH-DSA-128s</h3><p>NIST FIPS 205, hash-based. ~30,000 gas per verification.</p></div>
+    <div class="c"><div class="big">Hooke</div><h3>Testnet hard fork</h3><p>BEP-736 targets the Hooke testnet fork. The BEP-713 roadmap names ERC-4337 smart accounts as the adoption path.</p></div>
+  </div>
+  <p style="margin-top:30px">The protocol layer is arriving. <span class="y">The wallet and vault layer that uses it is still empty.</span> PQShift builds that layer.</p>
+  <p style="font-size:15px;color:#6f7b90;margin-top:14px">BEP-736 status: Draft. Mainnet date not announced.</p>
+</section>
+<section class="s">
+  <div class="k">Product</div><h2>Scan, then migrate</h2>
+  <div class="g g2">
+    <div class="c"><h3>1 · Exposure scanner</h3><ul><li>Paste an address on BNB Chain, Ethereum, Base or Arbitrum</li><li>Detects whether the key behind an EOA, EIP-7702 account or Safe multisig is already public</li><li>Free entry point that tells users whether they need to move</li></ul></div>
+    <div class="c"><h3>2 · HybridVault</h3><ul><li>Smart-contract vault the user deploys and funds</li><li>Withdrawals require ECDSA + post-quantum signatures</li><li>ML-DSA / SLH-DSA via BEP-736; Lamport one-time signatures on chains without precompiles</li><li>Web app with MetaMask, keys encrypted locally (PBKDF2 + AES-GCM)</li></ul></div>
+  </div>
+</section>
+<section class="s">
+  <div class="k">How it works</div><h2>Three-phase migration, reversible until the user is ready</h2>
+  <div class="g g3">
+    <div class="c"><h3>① ECDSA_ONLY</h3><p>Vault behaves like a normal wallet. Funds move in, nothing changes for the user.</p></div>
+    <div class="c" style="border-color:#f0b90b"><h3>② HYBRID</h3><p>Every withdrawal needs both the ECDSA signature and a post-quantum signature. Can roll back to ① if something goes wrong.</p></div>
+    <div class="c"><h3>③ PQ_ONLY</h3><p>ECDSA is switched off for good. A leaked or quantum-derived ECDSA key can no longer move funds.</p></div>
+  </div>
+  <div class="c" style="margin-top:24px"><p style="font-size:19px">Each signature commits to <b>vault address, chain id, nonce and the next key</b>, so replays across chains or vaults fail. Phase ③ matters: as long as ECDSA alone can control an account, PQ protection is cosmetic.</p></div>
+</section>
+<section class="s">
+  <div class="k">Traction</div><h2>Working prototype, measured on-chain costs</h2>
+  <div class="g g3">
+    <div class="c"><div class="big">~238k</div><p>gas per hybrid withdrawal with ML-DSA-65 (simulated BEP-736 precompile)</p></div>
+    <div class="c"><div class="big">~680k</div><p>gas per hybrid withdrawal with the Lamport fallback (16 KB signature)</p></div>
+    <div class="c"><div class="big">72</div><p>automated tests: contract, SDK, devnet and browser end-to-end</p></div>
+  </div>
+  <ul style="margin-top:26px"><li>Web app deploys the vault to BSC testnet or mainnet through MetaMask; all tests run on a local devnet</li><li>Open source: <span class="y">github.com/&lt;your-account&gt;/pqshift</span></li><li>Not yet: external users, revenue, security audit</li></ul>
+</section>
+<section class="s">
+  <div class="k">Competition</div><h2>Others focus on Ethereum. Nobody owns BNB Chain migration.</h2>
+  <table>
+    <tr><th>Project</th><th>Scheme</th><th>Chain</th><th>ECDSA → PQ path</th></tr>
+    <tr><td>Project Eleven (NiceTry, quantum-vault)</td><td>FORS+C / pluggable</td><td>Ethereum, Bitcoin</td><td>PQ-native accounts</td></tr>
+    <tr><td>Pauli Group · Anchor Vault</td><td>Lamport + ECDSA</td><td>Ethereum</td><td>Hybrid, no ECDSA shut-off</td></tr>
+    <tr><td>Hashward</td><td>Lamport</td><td>Robinhood Chain</td><td>Pure PQ, no hybrid</td></tr>
+    <tr><td>Kohaku (EF + ZKNox)</td><td>Falcon / ML-DSA</td><td>Ethereum testnet</td><td>Research stage</td></tr>
+    <tr><td>QRL 2.0</td><td>ML-DSA-87</td><td>Own L1</td><td>Users must change chains</td></tr>
+    <tr class="us"><td>PQShift</td><td>ML-DSA / SLH-DSA (BEP-736) + Lamport</td><td>BNB Chain first, any EVM</td><td>3 phases, reversible, ends PQ-only</td></tr>
+  </table>
+</section>
+<section class="s">
+  <div class="k">Business model & roadmap</div><h2>Free scanner, paid migration</h2>
+  <div class="g g2">
+    <div class="c"><h3>Revenue (planned, not yet live)</h3><ul><li>Vault deployment fee per account</li><li>SDK licence for wallets and dApps on BNB Chain</li><li>Treasury migration service for projects and DAOs</li><li>Later: cryptographic inventory (CBOM) for exchanges</li></ul></div>
+    <div class="c"><h3>Next 6 months</h3><ul><li>Deploy on Hooke testnet the week it launches; publish real gas numbers</li><li>ERC-4337 smart account so users need no gas or new habits</li><li>SPHINCS+ recovery key; third-party audit</li><li>First 3 BNB Chain project treasuries migrated</li></ul></div>
+  </div>
+</section>
+<section class="s">
+  <div class="k">Team</div><h2>Solo founder, hiring two co-founders</h2>
+  <div class="g g3">
+    <div class="c"><h3>Founder · CEO / Engineering</h3><p>Has shipped many DeFi dApps. Built the whole PQShift stack alone: contracts, SDK, scanner, web app and tests.</p></div>
+    <div class="c"><h3>Seeking · Cryptography co-founder</h3><p>Applied PQC (ML-DSA, SLH-DSA, hash-based signatures). Owns signature security, key derivation and audits.</p></div>
+    <div class="c"><h3>Seeking · Operations / Growth co-founder</h3><p>Wallet and project partnerships on BNB Chain, Chinese and global communities.</p></div>
+  </div>
+  <div class="c" style="margin-top:24px"><p style="font-size:19px"><b>Cap table (expected, not incorporated):</b> Founders 85% · ESOP 15%. Co-founder equity comes out of the founders' 85% with 4-year vesting and a 1-year cliff.</p></div>
+</section>
+<section class="s" style="display:flex;flex-direction:column;justify-content:center">
+  <div class="k">The ask</div><h2 style="font-size:48px">Join EASY Residency Season 6</h2>
+  <ul><li>Introductions to BNB Chain core devs working on BEP-736 / BEP-713</li><li>Help recruiting the cryptography and growth co-founders</li><li>Audit partners and first wallet / treasury pilots in the BNB ecosystem</li></ul>
+  <p style="margin-top:36px;color:#8b97ab;font-size:18px">Contact: &lt;your email&gt; · github.com/&lt;your-account&gt;/pqshift</p>
+</section>
+</body></html>
