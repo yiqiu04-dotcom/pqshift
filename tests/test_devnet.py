@@ -35,7 +35,7 @@ def test_rpc_roundtrip(rpc):
     rc = send(rpc, acct, {k: tx[k] for k in ("data",)})
     assert rc.status == 1 and rc.contractAddress
     v = rpc.eth.contract(address=rc.contractAddress, abi=abi)
-    assert v.functions.VERSION().call() == "2.1.0"
+    assert v.functions.VERSION().call() == "2.2.0"
     send(rpc, acct, {"to": v.address, "value": 10**18})
     assert rpc.eth.get_balance(v.address) == 10**18
     # 自定义错误应以标准 revert data 返回，可被客户端解码

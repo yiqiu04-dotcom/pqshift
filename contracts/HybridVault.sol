@@ -12,11 +12,21 @@ pragma solidity ^0.8.24;
 ///      v2.1 新增 BEP-736 原生后量子算法（ML-DSA-65 位于 0x71、SLH-DSA-SHA2-128s 位于 0x72）：
 ///      链上只存公钥哈希，公钥随 calldata 提交；密钥可重复使用，轮换可选。
 ///      所在链没有预编译时无法切换到原生算法，金库继续用 Lamport。
+///      v2.2：摘要改为 EIP-712 结构化数据，钱包能逐字段显示签名内容；切换到原生算法时必须
+///      附带新密钥对 popDigest 的签名（持有证明），防止登记错公钥后金库永久锁死；
+///      gas 检查计入 calldata 复制到内存的成本。
 contract HybridVault {
     enum Mode { ECDSA_ONLY, HYBRID, PQ_ONLY }
     enum PqAlgorithm { LAMPORT, MLDSA65, SLHDSA128S }
 
-    string public constant VERSION = "2.1.0";
+    string public constant VERSION = "2.2.0";
+    bytes32 private constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant EXECUTE_TYPEHASH = keccak256(
+        "Execute(address to,uint256 value,bytes data,uint256 callGas,uint256 nonce,bytes32 nextPqKeyHash)");
+    bytes32 private constant NAME_HASH = keccak256("PQShift HybridVault");
+    bytes32 private constant VERSION_HASH = keccak256("2");
+    bytes32 private constant POP_TAG = keccak256("PQShift.HybridVault.PoP");
     address private constant MLDSA65_VERIFY = address(0x71);
     address private constant SLHDSA128S_VERIFY = address(0x72);
     uint256 private constant MLDSA65_PK = 1952;
@@ -36,6 +46,7 @@ contract HybridVault {
     PqAlgorithm public pqAlgorithm;
 
     event Executed(uint256 indexed nonce, address to, uint256 value, Mode mode);
+    event EcdsaSignerChanged(address indexed oldSigner, address indexed newSigner);
     event ModeChanged(Mode from, Mode to);
     event PqAlgorithmChanged(PqAlgorithm from, PqAlgorithm to, bytes32 keyHash);
     event PqKeyRotated(bytes32 oldKey, bytes32 newKey);
@@ -91,13 +102,23 @@ contract HybridVault {
         _locked = 1;
     }
 
-    /// @notice 交易摘要，绑定域标签、链 ID、合约地址、nonce、内部调用 gas 和下一把后量子公钥
+    function domainSeparator() public view returns (bytes32) {
+        return keccak256(abi.encode(DOMAIN_TYPEHASH, NAME_HASH, VERSION_HASH, block.chainid, address(this)));
+    }
+
+    /// @notice EIP-712 交易摘要，绑定链 ID、合约地址、nonce、内部调用 gas 和下一把后量子公钥。
+    ///         ECDSA（eth_signTypedData_v4）和后量子签名签的都是这同一个 32 字节值。
     function digest(address to, uint256 value, bytes calldata data, uint256 callGas, bytes32 nextPqKeyHash)
         public view returns (bytes32)
     {
-        return keccak256(abi.encode(
-            keccak256("PQShift.HybridVault.v2"), block.chainid, address(this),
-            to, value, keccak256(data), callGas, nonce, nextPqKeyHash));
+        bytes32 structHash = keccak256(abi.encode(
+            EXECUTE_TYPEHASH, to, value, keccak256(data), callGas, nonce, nextPqKeyHash));
+        return keccak256(abi.encodePacked("\x19\x01", domainSeparator(), structHash));
+    }
+
+    /// @notice 登记原生后量子公钥前，新密钥要对这个值签名，证明用户确实持有私钥
+    function popDigest(PqAlgorithm alg, bytes32 keyHash) public view returns (bytes32) {
+        return keccak256(abi.encode(POP_TAG, block.chainid, address(this), alg, keyHash));
     }
 
     function execute(
@@ -125,7 +146,7 @@ contract HybridVault {
     }
 
     /// @notice 原生后量子算法（BEP-736）下执行。pqPublicKey 必须满足 keccak256(pqPublicKey) == pqKeyHash；
-    ///         nextPqKeyHash 为 0 表示继续用当前密钥（ML-DSA / SLH-DSA 可重复签名）。
+    ///         nextPqKeyHash 必须为 0（保留参数以保持 ABI 不变）。
     function executeNative(
         address to,
         uint256 value,
@@ -144,10 +165,9 @@ contract HybridVault {
         if (keccak256(pqPublicKey) != pqKeyHash || !verifyNative(alg, pqPublicKey, d, pqSignature)) {
             revert BadPqSignature();
         }
-        if (nextPqKeyHash != bytes32(0) && nextPqKeyHash != pqKeyHash) {
-            emit PqKeyRotated(pqKeyHash, nextPqKeyHash);
-            pqKeyHash = nextPqKeyHash;
-        }
+        // 原生密钥可重复使用，不在这里轮换：换密钥走 setPqKey，必须附带新密钥的持有证明，
+        // 否则承诺一个写错的哈希就会永久锁死金库
+        if (nextPqKeyHash != bytes32(0)) revert InvalidTransition();
         _run(m, to, value, data, callGas);
     }
 
@@ -159,10 +179,12 @@ contract HybridVault {
     /// @dev 推进 nonce 并执行内部调用
     function _run(Mode m, address to, uint256 value, bytes calldata data, uint256 callGas) internal {
         uint256 n = nonce++;
+        // 先把 calldata 复制进内存（大 calldata 的内存扩展很贵），再检查剩余 gas，
         // 保证被调用方确实能拿到签名里约定的 callGas（EIP-150 只转发 63/64）。
         // 不够就整笔回滚，签名仍有效，用户提高 gas 重发同一笔即可。
+        bytes memory cd = data;
         if (gasleft() < callGas + callGas / 63 + GAS_RESERVE) revert OutOfGas();
-        (bool ok, bytes memory reason) = _call(to, value, data, callGas);
+        (bool ok, bytes memory reason) = _call(to, value, cd, callGas);
         if (!ok) {
             // 仅 ECDSA 模式没有一次性密钥，回滚无副作用
             if (m == Mode.ECDSA_ONLY) revert CallFailed(reason);
@@ -201,19 +223,25 @@ contract HybridVault {
     /// @notice 更换 ECDSA 签名人（例如旧钱包疑似泄露）。仅后量子模式下 ECDSA 已作废，不允许
     function setEcdsaSigner(address newSigner) external onlySelf {
         if (mode == Mode.PQ_ONLY || newSigner == address(0)) revert InvalidTransition();
+        emit EcdsaSignerChanged(ecdsaSigner, newSigner);
         ecdsaSigner = newSigner;
     }
 
     /// @notice 最终切换到仅后量子，ECDSA 密钥作废，不可逆
     function finalizePqOnly() external onlySelf {
         if (mode != Mode.HYBRID) revert InvalidTransition();
+        emit EcdsaSignerChanged(ecdsaSigner, address(0));
         ecdsaSigner = address(0);
         _setMode(Mode.PQ_ONLY);
     }
 
-    /// @notice 从仅 ECDSA 直接升级到混合模式，并指定后量子算法（需经 execute 调用自身）
-    function enableHybridWith(PqAlgorithm alg, bytes32 firstPqKeyHash) external onlySelf {
+    /// @notice 从仅 ECDSA 直接升级到混合模式，并指定后量子算法（需经 execute 调用自身）。
+    ///         原生算法必须附带公钥和持有证明 popSig；Lamport 两者留空。
+    function enableHybridWith(PqAlgorithm alg, bytes32 firstPqKeyHash, bytes calldata pk, bytes calldata popSig)
+        external onlySelf
+    {
         if (mode != Mode.ECDSA_ONLY || firstPqKeyHash == bytes32(0)) revert InvalidTransition();
+        _checkPop(alg, firstPqKeyHash, pk, popSig);
         _setPqKey(alg, firstPqKeyHash);
         _setMode(Mode.HYBRID);
     }
@@ -221,9 +249,22 @@ contract HybridVault {
     /// @notice 在混合 / 仅后量子模式下切换后量子算法与公钥（例如 Lamport -> ML-DSA-65）
     /// @dev 外层 execute / executeNative 先完成密钥轮换再执行内部调用，所以这里写入的 keyHash 最终生效。
     ///      目标链没有对应预编译时回滚 PrecompileUnavailable，金库保持原算法。
-    function setPqKey(PqAlgorithm alg, bytes32 keyHash) external onlySelf {
+    ///      原生算法必须附带公钥和持有证明，同时证明本链预编译真的能验签。
+    function setPqKey(PqAlgorithm alg, bytes32 keyHash, bytes calldata pk, bytes calldata popSig)
+        external onlySelf
+    {
         if (mode == Mode.ECDSA_ONLY || keyHash == bytes32(0)) revert InvalidTransition();
+        _checkPop(alg, keyHash, pk, popSig);
         _setPqKey(alg, keyHash);
+    }
+
+    /// @dev 原生算法：keccak256(pk) == keyHash 且 pk 对 popDigest 的签名有效
+    function _checkPop(PqAlgorithm alg, bytes32 keyHash, bytes calldata pk, bytes calldata popSig) internal view {
+        if (alg == PqAlgorithm.LAMPORT) return;
+        if (!pqcAvailable(alg)) revert PrecompileUnavailable();
+        if (keccak256(pk) != keyHash || !verifyNative(alg, pk, popDigest(alg, keyHash), popSig)) {
+            revert BadPqSignature();
+        }
     }
 
     /// @notice 由 Lamport 签名重建公钥并返回其哈希
@@ -278,10 +319,9 @@ contract HybridVault {
     }
 
     /// @dev 低级调用，返回数据最多复制 MAX_REASON 字节，防止恶意合约用超大返回值耗尽 gas
-    function _call(address to, uint256 value, bytes calldata data, uint256 gasLimit)
+    function _call(address to, uint256 value, bytes memory cd, uint256 gasLimit)
         internal returns (bool ok, bytes memory reason)
     {
-        bytes memory cd = data;
         assembly {
             ok := call(gasLimit, to, value, add(cd, 0x20), mload(cd), 0, 0)
             let len := returndatasize()
@@ -307,7 +347,7 @@ contract HybridVault {
         // 拒绝高 s 值，防止签名延展性
         if (uint256(s) > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) return address(0);
         if (v != 27 && v != 28) return address(0);
-        bytes32 ethHash = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", d));
-        return ecrecover(ethHash, v, r, s);
+        // d 已是 EIP-712 的 "\x19\x01" 哈希，直接恢复
+        return ecrecover(d, v, r, s);
     }
 }

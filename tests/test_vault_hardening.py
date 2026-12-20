@@ -20,7 +20,7 @@ def expect(err, fn, *a, **kw):
 def test_constructor_modes(env, hybrid):
     assert env.mode == 0 and env.vault.functions.pqKeyHash().call() == ZERO32
     assert hybrid.mode == 1 and hybrid.vault.functions.pqKeyHash().call() == hybrid.pq().key_hash
-    assert env.vault.functions.VERSION().call() == "2.1.0"
+    assert env.vault.functions.VERSION().call() == "2.2.0"
 
 
 def test_constructor_rejects_zero_signer(env):

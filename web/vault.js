@@ -14,6 +14,19 @@
   const ERC20 = ["function transfer(address,uint256) returns (bool)", "function decimals() view returns (uint8)",
                  "function balanceOf(address) view returns (uint256)", "function symbol() view returns (string)"];
   const PBKDF2_ITER = 600000;
+  const VERSION = "2.2.0";
+  const EXECUTE_TYPES = { Execute: [
+    { name: "to", type: "address" }, { name: "value", type: "uint256" }, { name: "data", type: "bytes" },
+    { name: "callGas", type: "uint256" }, { name: "nonce", type: "uint256" }, { name: "nextPqKeyHash", type: "bytes32" }] };
+  /** 同一金库的签名在多个标签页之间串行执行，防止两个标签页用同一把一次性密钥各签一笔 */
+  async function withLock(name, fn) {
+    const locks = root.navigator && root.navigator.locks;
+    if (!locks) return fn();
+    return locks.request(name, { ifAvailable: true }, async (lock) => {
+      if (!lock) throw new Error("另一个标签页正在用这个金库签名，请在那边完成或关闭后再试");
+      return fn();
+    });
+  }
   const b64 = (u8) => btoa(String.fromCharCode(...u8));
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -35,6 +48,8 @@
       return E.hexlify(new Uint8Array(pt));
     } catch (_) { throw new Error("密码错误或备份已损坏"); }
   }
+  /** 代币名来自任意合约，只保留常见可见字符并截断，防止冒充或撑破界面 */
+  const cleanSymbol = (s) => (String(s).replace(/[^\p{L}\p{N}._\-$]/gu, "").slice(0, 12) || "?");
   const newSeed = () => E.hexlify(crypto.getRandomValues(new Uint8Array(32)));
 
   class VaultClient {
@@ -69,6 +84,7 @@
     async importVault(address, seedHex, password) {
       if (E.getBytes(seedHex).length !== 32) throw new Error("种子必须是 32 字节十六进制");
       this.attach(address);
+      await this.verifyVault();
       this.seed = seedHex;
       const st = this.loadState() || { pending: null, used: [], registered: -1, index: 0 };
       st.enc = await encryptSeed(seedHex, password);
@@ -91,6 +107,20 @@
       return addr;
     }
 
+    /** 确认地址上是 HybridVault 合约，且当前钱包是它的签名人（仅后量子模式除外） */
+    async verifyVault() {
+      const addr = this.vault.target;
+      if ((await this.provider.getCode(addr)) === "0x") throw new Error("该地址上没有合约，不是 PQShift 金库");
+      let ver, mode, signer;
+      try {
+        [ver, mode, signer] = await Promise.all([this.vault.VERSION(), this.vault.mode(), this.vault.ecdsaSigner()]);
+      } catch (_) { throw new Error("该地址不是 PQShift 金库合约"); }
+      if (ver !== VERSION) throw new Error(`金库版本 ${ver} 与本页面（${VERSION}）不兼容`);
+      if (MODES[Number(mode)] !== "PQ_ONLY" && signer.toLowerCase() !== this.account.toLowerCase()) {
+        throw new Error(`这个金库的签名人是 ${signer}，不是当前钱包 ${this.account}`);
+      }
+    }
+
     async deposit(amountWei) {
       const tx = await this.signer.sendTransaction({ to: this.vault.target, value: amountWei });
       return tx.wait();
@@ -102,17 +132,26 @@
         v.nonce(), this.provider.getBalance(v.target)]);
       return { vault: v.target, chainId: this.chainId, mode: MODES[Number(mode)], ecdsaSigner: signer,
                pqKeyHash: pq, nonce: Number(nonce), balance: bal, pending: !!st.pending,
-               pendingTx: st.pending ? st.pending.txHash || null : null, keyIndex: st.index ?? 0 };
+               pendingTx: st.pending ? st.pending.txHash || null : null, keyIndex: st.index ?? 0,
+               // 旧版状态没有 pq 字段：保守地按含一次性签名处理
+               pendingPq: !!st.pending && st.pending.pq !== false };
     }
 
-    /** 链上 pqKeyHash 对应种子的第几把密钥（只在本地记录附近搜索） */
+    /** 链上 pqKeyHash 对应种子的第几把密钥。
+     *  每笔交易最多推进一把密钥，所以上界取「本地记录」和「链上 nonce」中较大者再加余量，
+     *  从本地记录的位置向两边搜索，换设备导入做过很多笔交易的金库也能找到 */
     async currentPqIndex() {
       const onchain = (await this.vault.pqKeyHash()).toLowerCase();
       if (onchain === ZERO32) return -1;
       const seed = this._needSeed(), st = this.loadState() || {};
-      const hi = Math.max(st.registered ?? 0, ...(st.used || []), 0) + 64;
-      const order = [...Array(hi + 1).keys()].sort((a, b) => Math.abs(a - (st.index || 0)) - Math.abs(b - (st.index || 0)));
-      for (const i of order) if (LamportKey.derive(seed, i).keyHash === onchain) return i;
+      const nonce = Number(await this.vault.nonce());
+      const hi = Math.max(st.registered ?? 0, ...(st.used || []), nonce, 0) + 64;
+      const hint = Math.min(st.index || 0, hi);
+      for (let d = 0; hint - d >= 0 || hint + d <= hi; d++) {
+        for (const i of d ? [hint + d, hint - d] : [hint]) {
+          if (i >= 0 && i <= hi && LamportKey.derive(seed, i).keyHash === onchain) return i;
+        }
+      }
       throw new Error("链上的后量子公钥与本地种子不匹配，请确认导入的是这个金库的种子");
     }
 
@@ -137,7 +176,24 @@
     }
 
     /** 按当前模式签名并执行一笔金库交易。registerIndex：本笔会登记的后量子密钥序号（enableHybrid 用） */
-    async execute(to, value, data = "0x", { registerIndex = null, confirm = async () => true } = {}) {
+    _lockName() { return "pqshift:sign:" + this._key(); }
+    execute(to, value, data = "0x", opt = {}) { return withLock(this._lockName(), () => this._execute(to, value, data, opt)); }
+    resumePending() { return withLock(this._lockName(), () => this._resumePending()); }
+
+    /** 放弃未确认交易。只允许不含一次性签名的交易（仅 ECDSA 模式），含后量子签名的必须重发 */
+    discardPending() {
+      return withLock(this._lockName(), async () => {
+        const st = this.loadState() || {};
+        if (!st.pending) return false;
+        if (st.pending.pq !== false) throw new Error("这笔交易已用掉一把一次性密钥，只能重发，不能放弃");
+        if (st.pending.txHash && Number(await this.vault.nonce()) > st.pending.vaultNonce) {
+          this._settle(st, st.pending); return false;
+        }
+        st.pending = null; this.saveState(st); return true;
+      });
+    }
+
+    async _execute(to, value, data = "0x", { registerIndex = null, confirm = async () => true } = {}) {
       let st = this.loadState() || { pending: null, used: [], registered: -1, index: 0 };
       if (st.pending) throw new Error("有未确认的交易，请先点击「重发未确认交易」");
       to = E.getAddress(to);
@@ -153,24 +209,33 @@
         next = this.nextUnusedIndex(st, cur);
         nextHash = LamportKey.derive(this.seed, next).keyHash;
       }
-      const d = await this.vault.digest(to, value, data, callGas, nextHash);
-      const ecdsaSig = mode === "PQ_ONLY" ? "0x" : await this.signer.signMessage(E.getBytes(d));
+      const [d, vaultNonce, onchainKey] = await Promise.all([
+        this.vault.digest(to, value, data, callGas, nextHash), this.vault.nonce(), this.vault.pqKeyHash()]);
+      // EIP-712：钱包会逐字段显示收款方、金额、调用数据和 nonce，而不是一串看不懂的哈希
+      let ecdsaSig = "0x";
+      if (mode !== "PQ_ONLY") {
+        const domain = { name: "PQShift HybridVault", version: "2", chainId: this.chainId, verifyingContract: this.vault.target };
+        const msg = { to, value, data, callGas, nonce: vaultNonce, nextPqKeyHash: nextHash };
+        if (E.TypedDataEncoder.hash(domain, EXECUTE_TYPES, msg) !== d) throw new Error("本地摘要与合约不一致，未签名");
+        ecdsaSig = await this.signer.signTypedData(domain, EXECUTE_TYPES, msg);
+      }
+      if (cur === null) {
+        await this.vault.execute.staticCall(to, value, data, callGas, ecdsaSig, ZEROS, ZEROS, nextHash);
+      }
+      // 以下全部同步执行：一次性签名、编码 calldata、把「已用」和「待发送」一次写盘，
+      // 中途刷新页面也不会出现「密钥已标记用过却没有可重发的交易」而锁死本设备
       let revealed = ZEROS, other = ZEROS;
       if (cur !== null) {
-        // 先把序号标记为已用再签名：即使页面在签名后崩溃，也不会再用这把密钥签别的消息
-        st.used = [...(st.used || []), cur];
-        this.saveState(st);
         ({ revealed, other } = LamportKey.derive(this.seed, cur).sign(d));
         // 只在本地校验，不把一次性签名发给 RPC 模拟
-        if (!verify(d, revealed, other, await this.vault.pqKeyHash())) throw new Error("后量子签名本地校验失败");
-      } else {
-        await this.vault.execute.staticCall(to, value, data, callGas, ecdsaSig, revealed, other, nextHash);
+        if (!verify(d, revealed, other, onchainKey)) throw new Error("后量子签名本地校验失败");
+        st.used = [...(st.used || []), cur];
       }
       const calldata = this.vault.interface.encodeFunctionData("execute",
         [to, value, data, callGas, ecdsaSig, revealed, other, nextHash]);
-      st.pending = { calldata, vaultNonce: Number(await this.vault.nonce()), nextIndex: next ?? registerIndex, callGas };
+      st.pending = { calldata, vaultNonce: Number(vaultNonce), nextIndex: next ?? registerIndex, callGas, pq: cur !== null };
       this.saveState(st);
-      return this.resumePending();
+      return this._resumePending();
     }
 
     _settle(st, p) {
@@ -180,7 +245,7 @@
     }
 
     /** 处理未确认交易：已上链则同步状态，否则重发同一份 calldata（不重新签名） */
-    async resumePending() {
+    async _resumePending() {
       const st = this.loadState() || {}, p = st.pending;
       if (!p) return null;
       if (Number(await this.vault.nonce()) > p.vaultNonce) { this._settle(st, p); return { synced: true }; }
@@ -205,7 +270,7 @@
     async tokenInfo(token) {
       const c = new E.Contract(E.getAddress(token), ERC20, this.provider);
       const [decimals, symbol, bal] = await Promise.all([c.decimals(), c.symbol().catch(() => "?"), c.balanceOf(this.vault.target)]);
-      return { decimals: Number(decimals), symbol, balance: bal };
+      return { decimals: Number(decimals), symbol: cleanSymbol(symbol), balance: bal };
     }
     _self(fn, args = []) { return this.vault.interface.encodeFunctionData(fn, args); }
     async enableHybrid(opt) {
@@ -218,5 +283,5 @@
     setEcdsaSigner(a, opt) { return this.execute(this.vault.target, 0n, this._self("setEcdsaSigner", [E.getAddress(a)]), opt); }
   }
 
-  root.PQVault = { VaultClient, MODES, encryptSeed, decryptSeed, newSeed, LamportKey };
+  root.PQVault = { VaultClient, MODES, VERSION, encryptSeed, decryptSeed, newSeed, cleanSymbol, LamportKey };
 })(typeof window !== "undefined" ? window : globalThis);

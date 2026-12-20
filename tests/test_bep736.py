@@ -15,7 +15,7 @@ ETH = Web3.to_wei(1, "ether")
 
 def _switch(env: Env, alg, key: NativeKey):
     """在混合 / 仅后量子模式下，用当前 Lamport 签名把金库切到原生算法"""
-    return env.execute(env.sign(env.vault.address, data=env.self_call("setPqKey", alg, key.key_hash)))
+    return env.execute(env.sign(env.vault.address, data=env.self_call("setPqKey", *env.pop_args(alg, key))))
 
 
 # ---------- 预编译本身 ----------
@@ -114,20 +114,45 @@ def test_mldsa_rotation_and_pq_only(artifacts, pqc_chain):
     env = Env(artifacts, hybrid=True)
     k0, k1 = env.native(MLDSA65, 0), env.native(MLDSA65, 1)
     _switch(env, MLDSA65, k0)
-    rc = env.execute_native(env.sign_native(k0, BOB, ETH, next_hash=k1.key_hash))
-    assert env.events(rc, "PqKeyRotated")[0].args.newKey == k1.key_hash
+    # 直接承诺下一把哈希不再允许（写错就锁死），轮换必须走带持有证明的 setPqKey
+    with pytest.raises(VaultError, match="InvalidTransition"):
+        env.execute_native(env.sign_native(k0, BOB, ETH, next_hash=k1.key_hash))
+    rc = env.execute_native(env.sign_native(k0, env.vault.address,
+                                            data=env.self_call("setPqKey", *env.pop_args(MLDSA65, k1))))
+    assert env.events(rc, "PqAlgorithmChanged")[0].args.keyHash == k1.key_hash
     with pytest.raises(VaultError, match="BadPqSignature"):
         env.execute_native(env.sign_native(k0, BOB, ETH))
     env.execute_native(env.sign_native(k1, env.vault.address, data=env.self_call("finalizePqOnly")))
     assert env.mode == 2
     env.execute_native(env.sign_native(k1, BOB, ETH, ecdsa_key=None))   # 仅后量子：无需 ECDSA
-    assert env.balance(BOB) == 2 * ETH
+    assert env.balance(BOB) == ETH
+
+
+def test_switch_requires_proof_of_possession(artifacts, pqc_chain):
+    """登记原生公钥必须附带该密钥的签名，写错哈希 / 错公钥 / 错证明都不生效，金库不会被锁死"""
+    env = Env(artifacts, hybrid=True)
+    key, other = env.native(MLDSA65, 0), env.native(MLDSA65, 1)
+    good = env.pop_args(MLDSA65, key)
+    bad_cases = [
+        [MLDSA65, b"\x11" * 32, key.public_key, good[3]],          # 哈希写错
+        [MLDSA65, key.key_hash, other.public_key, good[3]],        # 公钥不符
+        [MLDSA65, key.key_hash, key.public_key, other.sign(env.vault.functions.popDigest(
+            MLDSA65, key.key_hash).call())],                         # 证明不是这把密钥签的
+        [MLDSA65, key.key_hash, b"", b""],                          # 缺证明
+    ]
+    for a in bad_cases:
+        rc = env.execute(env.sign(env.vault.address, data=env.self_call("setPqKey", *a)))
+        (ev,) = env.events(rc, "InnerCallFailed")
+        assert bytes(Web3.keccak(text="BadPqSignature()")[:4]) in bytes(ev.args.reason)
+        assert env.vault.functions.pqAlgorithm().call() == LAMPORT
+    env.execute(env.sign(env.vault.address, data=env.self_call("setPqKey", *good)))
+    assert env.vault.functions.pqAlgorithm().call() == MLDSA65
 
 
 def test_enable_hybrid_with_mldsa(artifacts, pqc_chain):
     env = Env(artifacts)
     key = env.native(MLDSA65)
-    env.execute(env.sign(env.vault.address, data=env.self_call("enableHybridWith", MLDSA65, key.key_hash)))
+    env.execute(env.sign(env.vault.address, data=env.self_call("enableHybridWith", *env.pop_args(MLDSA65, key))))
     assert env.mode == 1 and env.vault.functions.pqAlgorithm().call() == MLDSA65
     env.execute_native(env.sign_native(key, BOB, ETH))
     assert env.balance(BOB) == ETH
@@ -193,5 +218,6 @@ def test_legacy_chain_enable_hybrid_with_native_reverts(artifacts, legacy_chain)
     # 仅 ECDSA 模式下内部失败整笔回滚，错误被包在 CallFailed 里
     with pytest.raises(VaultError, match="CallFailed"):
         env.execute(env.sign(env.vault.address,
-                             data=env.self_call("enableHybridWith", SLHDSA128S, key.key_hash)))
+                             data=env.self_call("enableHybridWith", SLHDSA128S, key.key_hash, key.public_key,
+                                                b"\x00" * bep736.SLHDSA128S_SIG)))
     assert env.mode == 0

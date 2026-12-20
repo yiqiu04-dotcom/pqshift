@@ -36,6 +36,11 @@ MOCK = """
       switch (method) {
         case "eth_requestAccounts": case "eth_accounts": return [W.address];
         case "personal_sign": return W.signMessage(ethers.getBytes(params[0]));
+        case "eth_signTypedData_v4": {
+          const t = JSON.parse(params[1]); delete t.types.EIP712Domain;
+          window.__typed = t;
+          return W.signTypedData(t.domain, t.types, t.message);
+        }
         case "eth_sendTransaction": {
           const t = params[0];
           const tx = await W.sendTransaction({ to: t.to || null, data: t.data, value: big(t.value),

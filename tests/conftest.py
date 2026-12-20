@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 import solcx
 from eth_account import Account
-from eth_account.messages import encode_defunct
 from web3 import EthereumTesterProvider, Web3
 from web3.logs import DISCARD
 
@@ -138,7 +137,7 @@ class Env:
             next_hash = self.pq(self.pq_index + 1).key_hash if use_pq else ZERO32
         d = self.vault.functions.digest(to, value, data, call_gas, next_hash).call()
         key = self.admin if ecdsa_key == "admin" else ecdsa_key
-        sig = key.sign_message(encode_defunct(primitive=d)).signature if key else b""
+        sig = key.unsafe_sign_hash(d).signature if key else b""
         revealed, other = self.pq().sign(d) if use_pq else (EMPTY_PQ, EMPTY_PQ)
         return [to, value, data, call_gas, sig, revealed, other, next_hash]
 
@@ -158,12 +157,19 @@ class Env:
     def native(self, alg, index=0) -> NativeKey:
         return NativeKey.derive(self.seed, alg, index)
 
+    def pop_args(self, alg, key=None):
+        """setPqKey / enableHybridWith 的参数：(alg, keyHash, pk, popSig)。Lamport 时 key 为 LamportKey"""
+        if alg == bep736.LAMPORT:
+            return [alg, key.key_hash, b"", b""]
+        pop = self.vault.functions.popDigest(alg, key.key_hash).call()
+        return [alg, key.key_hash, key.public_key, key.sign(pop)]
+
     def sign_native(self, key: NativeKey, to, value=0, data=b"", call_gas=200_000, ecdsa_key="admin",
                     next_hash=ZERO32, pk=None):
         """构造 executeNative 的参数；默认不轮换密钥"""
         d = self.vault.functions.digest(to, value, data, call_gas, next_hash).call()
         k = self.admin if ecdsa_key == "admin" else ecdsa_key
-        sig = k.sign_message(encode_defunct(primitive=d)).signature if k else b""
+        sig = k.unsafe_sign_hash(d).signature if k else b""
         return [to, value, data, call_gas, sig, key.public_key if pk is None else pk, key.sign(d), next_hash]
 
     def execute_native(self, args, gas=3_000_000):

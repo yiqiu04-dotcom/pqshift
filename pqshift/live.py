@@ -11,7 +11,6 @@ import secrets
 from pathlib import Path
 
 from eth_account import Account
-from eth_account.messages import encode_defunct
 from web3 import Web3
 
 from .lamport import LamportKey
@@ -190,7 +189,7 @@ class LiveVault:
         d = bytes(self.vault.functions.digest(to, value, data, call_gas, next_hash).call())
         sig = b""
         if mode != "PQ_ONLY":
-            sig = bytes(self.acct.sign_message(encode_defunct(primitive=d)).signature)
+            sig = bytes(self.acct.unsafe_sign_hash(d).signature)
         revealed = other = [ZERO32] * 256
         if cur_idx is not None:
             revealed, other = LamportKey.derive(self.seed(), cur_idx).sign(d)

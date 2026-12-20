@@ -1,7 +1,12 @@
 """PQShift demo 后端：python server.py 后打开 http://127.0.0.1:8787"""
 import json
+import os
 import re
+import threading
+import time
+import traceback
 import warnings
+from collections import defaultdict, deque
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -19,6 +24,42 @@ MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".svg": "image/svg+xml", ".png": "image/png"}
 MAX_ADDRESSES = 20
 MAX_MESSAGE = 1000
+MAX_BODY = 100_000
+HIDDEN = {"test.html"}  # 仅供本地测试的页面，线上不提供
+# 每个 IP 每分钟的请求上限，以及同时进行的重任务数量
+RATE = {"/api/scan": 10, "/api/recover": 10, "/api/keygen": 20, "/api/migrate": 3}
+HEAVY = threading.BoundedSemaphore(int(os.environ.get("PQSHIFT_MAX_JOBS", "4")))
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; connect-src 'self' https://*.bnbchain.org https://*.bnbchain.org:8545 https://*.publicnode.com; "
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),
+}
+_hits: dict = defaultdict(deque)
+_hits_lock = threading.Lock()
+
+
+def rate_ok(ip: str, path: str) -> bool:
+    """滑动窗口限流，60 秒内超过 RATE[path] 次即拒绝"""
+    limit = RATE.get(path)
+    if limit is None:
+        return True
+    now, q = time.monotonic(), None
+    with _hits_lock:
+        q = _hits[(ip, path)]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= limit:
+            return False
+        q.append(now)
+        if len(_hits) > 10_000:  # 防止内存被大量 IP 撑爆
+            for k in [k for k, v in _hits.items() if not v or now - v[-1] > 60]:
+                del _hits[k]
+        return True
 
 
 def static_file(url_path: str):
@@ -27,15 +68,33 @@ def static_file(url_path: str):
     p = (WEB / rel).resolve()
     if WEB not in p.parents or p.suffix not in MIME or not p.is_file():
         return None
+    if p.relative_to(WEB).as_posix() in HIDDEN and not os.environ.get("PQSHIFT_DEV"):
+        return None
     return p
 
 
 class Handler(BaseHTTPRequestHandler):
+    server_version = "PQShift"
+    sys_version = ""
+    timeout = 30  # 慢连接不占住线程
+
+    def end_headers(self):
+        for k, v in SECURITY_HEADERS.items():
+            self.send_header(k, v)
+        super().end_headers()
+
+    def _ip(self):
+        # 只信任本机反向代理（Caddy）给出的客户端 IP
+        if self.client_address[0] == "127.0.0.1" and self.headers.get("X-Forwarded-For"):
+            return self.headers["X-Forwarded-For"].split(",")[-1].strip()
+        return self.client_address[0]
+
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -51,14 +110,38 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", MIME[p.suffix])
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
     def do_POST(self):
+        if self.path not in RATE:
+            self._json(404, {"error": "not found"})
+            return
         try:
-            length = min(int(self.headers.get("Content-Length", 0)), 100_000)
-            req = json.loads(self.rfile.read(length) or b"{}")
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= MAX_BODY:
+            self.close_connection = True
+            self._json(413, {"error": "请求体过大"})
+            return
+        if not rate_ok(self._ip(), self.path):
+            self._json(429, {"error": "请求太频繁，请一分钟后再试"})
+            return
+        if not HEAVY.acquire(timeout=5):
+            self._json(503, {"error": "服务器繁忙，请稍后再试"})
+            return
+        try:
+            self._handle(json.loads(self.rfile.read(length) or b"{}"))
+        except json.JSONDecodeError:
+            self._json(400, {"error": "请求格式错误"})
+        finally:
+            HEAVY.release()
+
+    def _handle(self, req):
+        if not isinstance(req, dict):
+            raise json.JSONDecodeError("not an object", "", 0)
+        try:
             if self.path == "/api/scan":
                 chain = req.get("chain", "bsc")
                 addrs = [a.strip() for a in req.get("addresses", []) if a.strip()][:MAX_ADDRESSES]
@@ -107,15 +190,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": "not found"})
         except ValueError as e:
             self._json(400, {"error": str(e)})
-        except Exception as e:
-            self._json(500, {"error": f"{type(e).__name__}: {e}"})
+        except Exception:
+            # 细节只写服务器日志，不返回给客户端（可能含 RPC 地址、路径等）
+            traceback.print_exc()
+            self._json(500, {"error": "服务器内部错误，请稍后再试"})
 
     def log_message(self, fmt, *args):
         print("[http]", fmt % args)
 
 
 if __name__ == "__main__":
-    import os
     host = os.environ.get("PQSHIFT_HOST", "127.0.0.1")
     port = int(os.environ.get("PQSHIFT_PORT", "8787"))
     print(f"PQShift demo: http://{host}:{port}")

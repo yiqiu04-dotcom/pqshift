@@ -3,7 +3,6 @@ from pathlib import Path
 
 import solcx
 from eth_account import Account
-from eth_account.messages import encode_defunct
 from web3 import Web3, EthereumTesterProvider
 
 from .lamport import LamportKey
@@ -58,7 +57,7 @@ class MigrationDemo:
         """构造并提交一笔金库交易；返回 (成功与否, gas 或错误信息)"""
         next_hash = next_pq.key_hash if next_pq else b"\x00" * 32
         d = self.vault.functions.digest(to, value, data, CALL_GAS, next_hash).call()
-        sig = ecdsa_key.sign_message(encode_defunct(primitive=d)).signature if ecdsa_key else b""
+        sig = ecdsa_key.unsafe_sign_hash(d).signature if ecdsa_key else b""
         revealed, other = (pq_key.sign(d) if use_pq else (ZERO32, ZERO32))
         fn = self.vault.functions.execute(to, value, data, CALL_GAS, sig, revealed, other, next_hash)
         params = {"from": self.deployer, "gas": 5_000_000}

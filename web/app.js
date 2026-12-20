@@ -86,7 +86,24 @@
     const mine = to.toLowerCase() === S.client.account.toLowerCase();
     if (data === "0x") return mine ? L(`从金库退回 ${amt} 到你自己的钱包。`, `Send ${amt} from the vault back to your own wallet.`)
       : L(`从金库转出 ${amt} 到 ${short(to)}。请核对收款地址。`, `Send ${amt} from the vault to ${short(to)}. Check the recipient.`);
-    return L(`让金库调用合约 ${short(to)}（例如转出代币）。`, `Have the vault call contract ${short(to)} (e.g. a token transfer).`);
+    const tok = decodeTransfer(data);
+    if (tok) {
+      const who = tok.recipient.toLowerCase() === S.client.account.toLowerCase() ? L("你自己的钱包", "your own wallet") : tok.recipient;
+      const amtT = tok.info ? `${fmtAmt(tok.amount, tok.info.decimals)} ${tok.info.symbol}` : L(`${tok.amount} 个最小单位`, `${tok.amount} base units`);
+      return L(`从金库转出代币 ${amtT}（合约 ${short(to)}）到 ${who}。请核对收款地址。`,
+               `Send ${amtT} (token ${short(to)}) from the vault to ${who}. Check the recipient.`);
+    }
+    return L(`⚠ 让金库调用合约 ${short(to)}，调用数据无法识别。只在你清楚这笔调用做什么时才签名。`,
+             `⚠ Have the vault call contract ${short(to)} with calldata we can't decode. Sign only if you know what it does.`);
+  }
+  const ERC20_IF = new E.Interface(["function transfer(address to, uint256 amount)"]);
+  /** 识别 ERC-20 transfer，返回收款人和数量；tokenMeta 在确认前异步填入 */
+  function decodeTransfer(data) {
+    if (!data || data.slice(0, 10) !== ERC20_IF.getFunction("transfer").selector) return null;
+    try {
+      const [recipient, amount] = ERC20_IF.decodeFunctionData("transfer", data);
+      return { recipient, amount, info: S.tokenMeta || null };
+    } catch (_) { return null; }
   }
   const KEYS_NEEDED = () => ({ ECDSA_ONLY: L("你的钱包（钱包会弹出一次）", "your wallet (it will pop up once)"),
     HYBRID: L("你的钱包 + 新钥匙（钱包会弹出两次：一次签名，一次发交易）", "your wallet + the new key (wallet pops up twice: sign, then send)"),
@@ -102,6 +119,9 @@
                   [L("金额", "Amount"), E.formatEther(value) + " " + S.net.symbol],
                   [L("调用数据", "Calldata"), data === "0x" ? L("无", "none") : data.slice(0, 10) + "…"],
                   [L("内部 gas 预算", "Inner gas budget"), callGas.toLocaleString()]];
+    const tok = !self && decodeTransfer(data);
+    if (tok) rows.splice(2, 0, [L("代币收款人", "Token recipient"), tok.recipient],
+                         [L("代币数量（最小单位）", "Token amount (base units)"), tok.amount.toString()]);
     const body = $("cfBody");
     body.replaceChildren(...rows.map(([k, v]) => {
       const p = document.createElement("p");
@@ -189,7 +209,7 @@
   async function readToken(addr) {
     const c = new E.Contract(addr, ERC20_RO, S.provider);
     const [bal, dec, sym] = await Promise.all([c.balanceOf(S.client.account), c.decimals(), c.symbol().catch(() => "?")]);
-    return { addr, bal, dec: Number(dec), sym: String(sym).slice(0, 16) };
+    return { addr, bal, dec: Number(dec), sym: PQVault.cleanSymbol(sym) };
   }
   function assetRow(sym, addr, amount, removable) {
     const tr = document.createElement("tr");
@@ -320,6 +340,7 @@
     $("dAddr").dataset.addr = i.vault;
     $("dSigner").textContent = i.ecdsaSigner;
     $("pendingBar").classList.toggle("hidden", !i.pending);
+    $("discard").classList.toggle("hidden", !i.pending || i.pendingPq);
     const order = ["ECDSA_ONLY", "HYBRID", "PQ_ONLY"], at = order.indexOf(i.mode);
     document.querySelectorAll(".steps li[data-m]").forEach((li, k) => {
       li.className = k === at ? "on" : k < at ? "done" : "";
@@ -447,7 +468,10 @@
       const t = await S.client.tokenInfo(token);
       const amt = parseAmount($("txAmt").value, t.decimals);
       if (amt > t.balance) throw new Error(L(`金库 ${t.symbol} 余额不足`, `Insufficient vault ${t.symbol} balance`));
-      await runTx(L("转出 ", "Send ") + `${$("txAmt").value} ${t.symbol}`, () => S.client.sendToken(token, to, amt, opt));
+      S.tokenMeta = { decimals: t.decimals, symbol: t.symbol };
+      try {
+        await runTx(L("转出 ", "Send ") + `${$("txAmt").value} ${t.symbol}`, () => S.client.sendToken(token, to, amt, opt));
+      } finally { S.tokenMeta = null; }
     } else {
       const amt = parseAmount($("txAmt").value, 18);
       if (amt > (await S.client.info()).balance) throw new Error(L("金库余额不足", "Insufficient vault balance"));
@@ -461,6 +485,11 @@
     if (bal === 0n) throw new Error(L("金库里没有原生币，不需要退回", "The vault holds no native coin, nothing to send back"));
     const amt = `${E.formatEther(bal)} ${S.net.symbol}`;
     await runTx(L("全部退回钱包 ", "Send all back to wallet ") + amt, () => S.client.sendEth(S.client.account, bal, opt));
+  });
+  action("discard", async () => {
+    if (!window.confirm(L("放弃这笔未确认交易？如果它其实已经广播，仍可能上链。", "Discard this unconfirmed tx? If it was already broadcast it may still land on-chain."))) return;
+    if (await S.client.discardPending()) { toast(L("已放弃，未发送", "Discarded, not sent")); log(L("放弃未确认交易", "Discarded pending tx")); }
+    await refresh();
   });
   action("resend", async () => {
     const r = await S.client.resumePending();
@@ -494,5 +523,6 @@
     } else if (S.journeyAt) setJourney(...S.journeyAt());
   });
   stage(() => [1, L("第 1 步只读取地址和余额，不会动你的钱。", "Step 1 only reads your address and balance; nothing is moved.")]);
-  window.PQApp = { state: S, refresh }; // 供自动化测试读取
+  // 只暴露忙碌标记供自动化测试等待，不暴露种子或 client
+  window.PQApp = Object.freeze({ state: Object.freeze({ get busy() { return S.busy; } }) });
 })();
